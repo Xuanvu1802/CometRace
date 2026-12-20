@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   allowDuplicateZodiacs: false,
   showMoveHints: true,
   privacyGuard: true,
+  totalCrates: 30,
+  turnDurationSeconds: 60,
 };
 
 export function saveGameState(state: GameState): void {

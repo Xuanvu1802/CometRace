@@ -1,3 +1,4 @@
+import boardMapCleanUrl from '../assets/images/board_map_clean_1797766094086.jpg';
 import { BoardEdge, BoardNode, NodeType, ShopState } from '../types/game';
 
 /**
@@ -50,23 +51,10 @@ export interface ShopBlueprint {
   stubColor: string;
 }
 
-// Hệ trục vuông góc tuyệt đối (0..1000)
-const X_L = 62;
-const X_A = 304;
-const X_B = 494;
-const X_M = 580;
-const X_C = 738;
-const X_R = 938;
-
-const Y_T = 62;
-const Y1 = 166;
-const Y2 = 268;
-const Y3 = 368;
-const Y4 = 472;
-const Y5 = 574;
-const Y6 = 678;
-const Y7 = 804;
-const Y_B = 938;
+// Tọa độ khớp chính xác từng ô tròn & cửa hàng trên ảnh bản đồ sạch không thùng tĩnh (1200×896)
+export const BOARD_IMAGE_WIDTH = 1200;
+export const BOARD_IMAGE_HEIGHT = 896;
+export const BOARD_IMAGE_URL = boardMapCleanUrl;
 
 export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
   // === HÀNG 1 (Dưới cùng) ===
@@ -74,21 +62,21 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
     id: 'shop_01', name: 'Tiệm Gia Vị', shortName: 'GIA VỊ',
     initialCrates: 1, accentColor: '#EF4444', padColor: '#FCA5A5',
     category: 'Gia vị', nodeId: 'b-1', entryNodeIds: ['l-1', 'b-1'], theme: 'spice',
-    x: 184, y: 814, stubX: 184, stubY: 804, islandW: 130, islandH: 118,
+    x: 238, y: 664, islandW: 165, islandH: 124,
     stubNodeIds: ['l-1', 'b-1'], stubColor: '#dc2626',
   },
   {
     id: 'shop_02', name: 'Tiệm Sốt Cay', shortName: 'SỐT',
     initialCrates: 1, accentColor: '#F59E0B', padColor: '#FDE047',
     category: 'Ẩm thực', nodeId: 'b-3', entryNodeIds: ['b-3'], theme: 'sauce',
-    x: 399, y: 818, stubX: 399, stubY: 818, islandW: 90, islandH: 122,
+    x: 502, y: 667, islandW: 141, islandH: 124,
     stubNodeIds: ['b-3'], stubColor: '#facc15',
   },
   {
     id: 'shop_03', name: 'Sắc Màu & Bút', shortName: 'SẮC MÀU',
     initialCrates: 2, accentColor: '#EC4899', padColor: '#A7F3D0',
     category: 'Họa cụ', nodeId: 'c-7', entryNodeIds: ['c-7'], theme: 'color',
-    x: 616, y: 818, stubY: 804, islandW: 132, islandH: 126,
+    x: 749, y: 664, islandW: 165, islandH: 124,
     stubNodeIds: ['c-7'],
     stubColor: '#6ee7b7',
   },
@@ -96,7 +84,7 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
     id: 'shop_04', name: 'Siêu Thị Điện Máy', shortName: 'ĐIỆN MÁY',
     initialCrates: 2, accentColor: '#3B82F6', padColor: '#93C5FD',
     category: 'Công nghệ', nodeId: 'b-8', entryNodeIds: ['b-8'], theme: 'tech',
-    x: 838, y: 808, stubX: 838, stubY: 808, islandW: 98, islandH: 136,
+    x: 1016, y: 662, islandW: 142, islandH: 128,
     stubNodeIds: ['b-8'], stubColor: '#38bdf8',
   },
 
@@ -105,28 +93,28 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
     id: 'shop_05', name: 'Vườn Rau Củ', shortName: 'RAU CỦ',
     initialCrates: 1, accentColor: '#22C55E', padColor: '#86EFAC',
     category: 'Nông sản', nodeId: 'a-6', entryNodeIds: ['l-2', 'a-6'], theme: 'veggie',
-    x: 184, y: 672, stubY: 678, islandW: 130, islandH: 118,
+    x: 247, y: 533, islandW: 171, islandH: 111,
     stubNodeIds: ['l-2', 'a-6'], stubColor: '#3f6212',
   },
   {
     id: 'shop_06', name: 'Tiệm Nước & Hồ', shortName: 'NƯỚC',
     initialCrates: 1, accentColor: '#0EA5E9', padColor: '#7DD3FC',
     category: 'Giải khát', nodeId: 'm-6', entryNodeIds: ['m-6'], theme: 'pool',
-    x: 399, y: 681, stubY: 678, islandW: 90, islandH: 100,
+    x: 502, y: 538, islandW: 117, islandH: 92,
     stubNodeIds: ['m-6'], stubColor: '#0ea5e9',
   },
   {
     id: 'shop_07', name: 'Nhà Máy Bánh', shortName: 'NHÀ MÁY',
     initialCrates: 2, accentColor: '#6366F1', padColor: '#C4B5FD',
     category: 'Sản xuất', nodeId: 'c-6', entryNodeIds: ['c-6'], theme: 'factory',
-    x: 616, y: 644, stubY: 678, islandW: 132, islandH: 168,
+    x: 749, y: 519, islandW: 173, islandH: 141,
     stubNodeIds: ['c-6'], stubColor: '#4338ca',
   },
   {
     id: 'shop_08', name: 'Tiệm Gà Rán', shortName: 'GÀ',
     initialCrates: 3, accentColor: '#D97706', padColor: '#BEF264',
     category: 'Ăn nhanh', nodeId: 'c-5', entryNodeIds: ['c-5'], theme: 'chicken',
-    x: 838, y: 636, stubY: 574, islandW: 98, islandH: 140,
+    x: 1011, y: 519, islandW: 130, islandH: 140,
     stubNodeIds: ['c-5'], stubColor: '#84cc16',
   },
 
@@ -135,42 +123,42 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
     id: 'shop_09', name: 'Thủy Cung Cá Voi', shortName: 'CÁ VOI',
     initialCrates: 1, accentColor: '#0284C7', padColor: '#FED7AA',
     category: 'Tham quan', nodeId: 'a-4', entryNodeIds: ['l-4', 'a-4'], theme: 'whale',
-    x: 184, y: 482, stubY: 472, islandW: 130, islandH: 196,
+    x: 262, y: 367, islandW: 169, islandH: 164,
     stubNodeIds: ['l-4', 'a-4'], stubColor: '#e7c98f',
   },
   {
     id: 'shop_10', name: 'Công Viên Kem', shortName: 'CÔNG VIÊN',
     initialCrates: 1, accentColor: '#10B981', padColor: '#FEF08A',
     category: 'Giải trí', nodeId: 'm-5', entryNodeIds: ['a-5', 'm-5'], theme: 'park',
-    x: 399, y: 528, stubY: 574, islandW: 90, islandH: 158,
+    x: 500, y: 406, islandW: 112, islandH: 129,
     stubNodeIds: ['a-5', 'm-5'], stubColor: '#fef08a',
   },
   {
     id: 'shop_11', name: 'Tiệm Mỹ Phẩm', shortName: 'MỸ PHẨM',
     initialCrates: 1, accentColor: '#F472B6', padColor: '#FBCFE8',
     category: 'Làm đẹp', nodeId: 'm-2', entryNodeIds: ['m-2'], theme: 'beauty',
-    x: 399, y: 268, stubY: 268, islandW: 90, islandH: 88,
+    x: 498, y: 204, islandW: 110, islandH: 81,
     stubNodeIds: ['m-2'], stubColor: '#e7e2c3',
   },
   {
     id: 'shop_12', name: 'Tiệm Sách & Quà', shortName: 'SÁCH & QUÀ',
     initialCrates: 1, accentColor: '#F97316', padColor: '#FED7AA',
     category: 'Văn hóa', nodeId: 'm-3', entryNodeIds: ['m-3'], theme: 'bookshop',
-    x: 399, y: 378, stubY: 368, islandW: 90, islandH: 94,
+    x: 498, y: 292, islandW: 96, islandH: 72,
     stubNodeIds: ['m-3'], stubColor: '#f97316',
   },
   {
     id: 'shop_13', name: 'Động Pha Lê', shortName: 'PHA LÊ',
     initialCrates: 2, accentColor: '#4F46E5', padColor: '#A8A29E',
     category: 'Trang sức', nodeId: 'c-4', entryNodeIds: ['c-4'], theme: 'crystal',
-    x: 667, y: 459, stubY: 472, islandW: 44, islandH: 146,
+    x: 801, y: 378, islandW: 62, islandH: 129,
     stubNodeIds: ['c-4'], stubColor: '#6b4c3b',
   },
   {
     id: 'shop_14', name: 'Siêu Thị Vàng', shortName: 'SIÊU THỊ',
     initialCrates: 3, accentColor: '#EAB308', padColor: '#FDE68A',
     category: 'Trung tâm', nodeId: 'r-4', entryNodeIds: ['r-4'], theme: 'mall',
-    x: 838, y: 464, stubY: 472, islandW: 98, islandH: 162,
+    x: 1005, y: 367, islandW: 123, islandH: 141,
     stubNodeIds: ['r-4'], stubColor: '#f59e0b',
   },
 
@@ -179,42 +167,42 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
     id: 'shop_15', name: 'Tiệm Trà Hồng', shortName: 'TRÀ HỒNG',
     initialCrates: 1, accentColor: '#FB7185', padColor: '#FDBA74',
     category: 'Đồ uống', nodeId: 'a-2', entryNodeIds: ['l-6', 'a-2'], theme: 'tea',
-    x: 184, y: 294, stubY: 268, islandW: 130, islandH: 120,
+    x: 278, y: 217, islandW: 142, islandH: 97,
     stubNodeIds: ['l-6', 'a-2'], stubColor: '#f97316',
   },
   {
     id: 'shop_16', name: 'Quán Cà Phê Đá', shortName: 'CÀ PHÊ',
     initialCrates: 1, accentColor: '#78716C', padColor: '#D6D3D1',
     category: 'Đồ uống', nodeId: 'l-7', entryNodeIds: ['l-7', 't-1'], theme: 'cafe',
-    x: 184, y: 164, stubX: 184, stubY: 166, islandW: 130, islandH: 96,
+    x: 290, y: 121, islandW: 130, islandH: 86,
     stubNodeIds: ['l-7', 't-1'], stubColor: '#5c4b43',
   },
   {
     id: 'shop_17', name: 'Tiệm Bánh Ngọt', shortName: 'BÁNH NGỌT',
     initialCrates: 1, accentColor: '#EA580C', padColor: '#FDE68A',
     category: 'Bánh ngọt', nodeId: 'm-1', entryNodeIds: ['m-1', 't-3'], theme: 'bakery',
-    x: 399, y: 162, stubX: 399, stubY: 166, islandW: 90, islandH: 86,
+    x: 502, y: 120, islandW: 114, islandH: 85,
     stubNodeIds: ['m-1', 't-3'], stubColor: '#6b4c3b',
   },
   {
     id: 'shop_18', name: 'Xưởng Giấy Cuộn', shortName: 'GIẤY',
     initialCrates: 2, accentColor: '#38BDF8', padColor: '#E0F2FE',
     category: 'Văn phòng', nodeId: 'c-2', entryNodeIds: ['c-2'], theme: 'paper',
-    x: 616, y: 274, stubY: 268, islandW: 132, islandH: 98,
+    x: 738, y: 214, islandW: 157, islandH: 86,
     stubNodeIds: ['c-2'], stubColor: '#38bdf8',
   },
   {
     id: 'shop_19', name: 'Tiệm Băng Kính', shortName: 'BĂNG KÍNH',
     initialCrates: 2, accentColor: '#06B6D4', padColor: '#BAE6FD',
     category: 'Sưu tầm', nodeId: 'c-1', entryNodeIds: ['c-1'], theme: 'ice',
-    x: 616, y: 158, stubY: 166, islandW: 132, islandH: 98,
+    x: 740, y: 120, islandW: 153, islandH: 89,
     stubNodeIds: ['c-1'], stubColor: '#f472b6',
   },
   {
     id: 'shop_20', name: 'Kho Văn Phòng', shortName: 'VĂN PHÒNG',
     initialCrates: 3, accentColor: '#475569', padColor: '#CBD5E1',
     category: 'Dụng cụ', nodeId: 'r-2', entryNodeIds: ['r-2'], theme: 'office',
-    x: 838, y: 234, stubY: 268, islandW: 98, islandH: 242,
+    x: 986, y: 178, islandW: 110, islandH: 197,
     stubNodeIds: ['r-2'], stubColor: '#a7c4b5',
   },
 ];
@@ -256,6 +244,8 @@ interface RawNodeDef {
   type: NodeType;
   x: number;
   y: number;
+  rx: number;
+  ry: number;
   ring: 'INNER' | 'MIDDLE' | 'OUTER';
   tint?: string;
   shopId?: string;
@@ -263,80 +253,85 @@ interface RawNodeDef {
 
 const RAW_NODES: RawNodeDef[] = [
   // === GÓC DƯỚI TRÁI: START ===
-  { id: 'start-0', label: 'START', type: 'START', x: X_L, y: Y_B, ring: 'INNER' },
+  { id: 'start-0', label: 'START', type: 'START', x: 96, y: 766, rx: 71.5, ry: 57, ring: 'INNER' },
 
-  // === HÀNG TRÊN (Y_T = 62) ===
-  { id: 't-0', label: 'Trạm Bus Tây Bắc', type: 'BUS_STOP', x: X_L, y: Y_T, ring: 'OUTER' },
-  { id: 't-1', label: 'Quán Cà Phê Đá', type: 'SHOP', x: 184, y: Y_T, ring: 'OUTER', tint: '#5c4b43', shopId: 'shop_16' },
-  { id: 't-2', label: 'Trạm Bus Bắc 1', type: 'BUS_STOP', x: X_A, y: Y_T, ring: 'OUTER' },
-  { id: 't-3', label: 'Tiệm Bánh Ngọt', type: 'SHOP', x: 399, y: Y_T, ring: 'OUTER', tint: '#6b4c3b', shopId: 'shop_17' },
-  { id: 't-4', label: 'Trạm Bus Bắc 2', type: 'BUS_STOP', x: X_B, y: Y_T, ring: 'OUTER' },
-  { id: 't-5', label: 'Đường Cờ Xanh', type: 'PATH', x: 576, y: Y_T, ring: 'OUTER', tint: '#2563eb' },
-  { id: 't-6', label: '+1 Thẻ', type: 'CARD_ADD', x: 656, y: Y_T, ring: 'OUTER' },
-  { id: 't-7', label: 'Trạm Bus Đông Bắc', type: 'BUS_STOP', x: X_C, y: Y_T, ring: 'OUTER' },
-  { id: 't-8', label: 'Nổ Shop', type: 'SHOP_BOOM', x: 838, y: Y_T, ring: 'OUTER' },
-  { id: 't-9', label: '+1 Thẻ', type: 'CARD_ADD', x: X_R, y: Y_T, ring: 'OUTER' },
+  // === HÀNG TRÊN ===
+  { id: 't-0', label: 'Trạm Bus Tây Bắc', type: 'BUS_STOP', x: 192, y: 44, rx: 32.5, ry: 22.5, ring: 'OUTER' },
+  { id: 't-1', label: 'Quán Cà Phê Đá', type: 'SHOP', x: 294, y: 42, rx: 32, ry: 21.5, ring: 'OUTER', tint: '#5c4b43', shopId: 'shop_16' },
+  { id: 't-2', label: 'Trạm Bus Bắc 1', type: 'BUS_STOP', x: 401, y: 44, rx: 34, ry: 22, ring: 'OUTER' },
+  { id: 't-3', label: 'Tiệm Bánh Ngọt', type: 'SHOP', x: 501, y: 42, rx: 31.5, ry: 21.5, ring: 'OUTER', tint: '#6b4c3b', shopId: 'shop_17' },
+  { id: 't-4', label: 'Trạm Bus Bắc 2', type: 'BUS_STOP', x: 598, y: 44, rx: 31.5, ry: 22.5, ring: 'OUTER' },
+  { id: 't-5', label: 'Đường Cờ Xanh', type: 'PATH', x: 698, y: 41, rx: 31.5, ry: 22, ring: 'OUTER', tint: '#2563eb' },
+  { id: 't-6', label: '+1 Thẻ', type: 'CARD_ADD', x: 795, y: 42, rx: 33, ry: 22.5, ring: 'OUTER' },
+  { id: 't-7', label: 'Trạm Bus Đông Bắc', type: 'BUS_STOP', x: 893, y: 42, rx: 32, ry: 22.5, ring: 'OUTER' },
+  { id: 't-8', label: 'Nổ Shop', type: 'SHOP_BOOM', x: 990, y: 42, rx: 33, ry: 23, ring: 'OUTER' },
+  { id: 't-9', label: '+1 Thẻ', type: 'CARD_ADD', x: 1086, y: 43, rx: 32, ry: 22.5, ring: 'OUTER' },
 
-  // === CỘT PHẢI (X_R = 938) ===
-  { id: 'r-1', label: 'Vô trường', type: 'SKIP_TURN', x: X_R, y: Y1, ring: 'OUTER' },
-  { id: 'r-2', label: 'Kho Văn Phòng', type: 'SHOP', x: X_R, y: Y2, ring: 'OUTER', tint: '#a7c4b5', shopId: 'shop_20' },
-  { id: 'r-3', label: 'Stop 1 lượt', type: 'SKIP_TURN', x: X_R, y: Y3, ring: 'OUTER' },
-  { id: 'r-4', label: 'Siêu Thị Vàng', type: 'SHOP', x: X_R, y: Y4, ring: 'OUTER', tint: '#f59e0b', shopId: 'shop_14' },
-  { id: 'r-5', label: '-1 Thẻ', type: 'CARD_DROP', x: X_R, y: Y5, ring: 'OUTER' },
-  { id: 'r-6', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: X_R, y: Y6, ring: 'OUTER' },
-  { id: 'r-7', label: '-1 Thùng', type: 'LOSE_CRATE', x: X_R, y: Y7, ring: 'OUTER' },
-  { id: 'r-8', label: 'Trạm Bus Đông Nam', type: 'BUS_STOP', x: X_R, y: Y_B, ring: 'OUTER' },
+  // === CỘT PHẢI ===
+  { id: 'r-1', label: 'Vô trường', type: 'SKIP_TURN', x: 1091, y: 121, rx: 32, ry: 22.5, ring: 'OUTER' },
+  { id: 'r-2', label: 'Kho Văn Phòng', type: 'SHOP', x: 1093, y: 203, rx: 31, ry: 22, ring: 'OUTER', tint: '#a7c4b5', shopId: 'shop_20' },
+  { id: 'r-3', label: 'Stop 1 lượt', type: 'SKIP_TURN', x: 1099, y: 282, rx: 33.5, ry: 24.5, ring: 'OUTER' },
+  { id: 'r-4', label: 'Siêu Thị Vàng', type: 'SHOP', x: 1107, y: 366, rx: 30.5, ry: 23, ring: 'OUTER', tint: '#f59e0b', shopId: 'shop_14' },
+  { id: 'r-5', label: '-1 Thẻ', type: 'CARD_DROP', x: 1114, y: 454, rx: 31.5, ry: 24.5, ring: 'OUTER' },
+  { id: 'r-6', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: 1120, y: 540, rx: 33, ry: 26, ring: 'OUTER' },
+  { id: 'r-7', label: '-1 Thùng', type: 'LOSE_CRATE', x: 1126, y: 639, rx: 33.5, ry: 27, ring: 'OUTER' },
+  { id: 'r-8', label: 'Trạm Bus Đông Nam', type: 'BUS_STOP', x: 1131, y: 773, rx: 36, ry: 29, ring: 'OUTER' },
 
-  // === HÀNG DƯỚI (Y_B = 938) ===
-  { id: 'b-8', label: 'Siêu Thị Điện Máy', type: 'SHOP', x: 838, y: Y_B, ring: 'OUTER', tint: '#38bdf8', shopId: 'shop_04' },
-  { id: 'b-7', label: 'Ngã ba Đường Nam', type: 'PATH', x: X_C, y: Y_B, ring: 'OUTER' },
-  { id: 'b-6', label: '+1 Thẻ', type: 'CARD_ADD', x: 656, y: Y_B, ring: 'OUTER' },
-  { id: 'b-5', label: 'Vô trường', type: 'SKIP_TURN', x: 576, y: Y_B, ring: 'OUTER' },
-  { id: 'b-4', label: 'Đi 3 ô', type: 'MOVE_FORWARD_3', x: X_B, y: Y_B, ring: 'OUTER' },
-  { id: 'b-3', label: 'Tiệm Sốt Cay', type: 'SHOP', x: 399, y: Y_B, ring: 'OUTER', tint: '#facc15', shopId: 'shop_02' },
-  { id: 'b-2', label: 'Nổ Shop', type: 'SHOP_BOOM', x: X_A, y: Y_B, ring: 'OUTER' },
-  { id: 'b-1', label: 'Tiệm Gia Vị', type: 'SHOP', x: 184, y: Y_B, ring: 'OUTER', tint: '#dc2626', shopId: 'shop_01' },
+  // === HÀNG DƯỚI ===
+  { id: 'b-8', label: 'Siêu Thị Điện Máy', type: 'SHOP', x: 1013, y: 773, rx: 35, ry: 28, ring: 'OUTER', tint: '#38bdf8', shopId: 'shop_04' },
+  { id: 'b-7', label: 'Ngã ba Đường Nam', type: 'PATH', x: 901, y: 773, rx: 33.5, ry: 28, ring: 'OUTER' },
+  { id: 'b-6', label: '+1 Thẻ', type: 'CARD_ADD', x: 798, y: 772, rx: 35, ry: 28, ring: 'OUTER' },
+  { id: 'b-5', label: 'Vô trường', type: 'SKIP_TURN', x: 705, y: 772, rx: 35, ry: 28.5, ring: 'OUTER' },
+  { id: 'b-4', label: 'Đi 3 ô', type: 'MOVE_FORWARD_3', x: 609, y: 772, rx: 35, ry: 28.5, ring: 'OUTER' },
+  { id: 'b-3', label: 'Tiệm Sốt Cay', type: 'SHOP', x: 499, y: 773, rx: 34, ry: 27.5, ring: 'OUTER', tint: '#facc15', shopId: 'shop_02' },
+  { id: 'b-2', label: 'Nổ Shop', type: 'SHOP_BOOM', x: 371, y: 771, rx: 35.5, ry: 29.5, ring: 'OUTER' },
+  { id: 'b-1', label: 'Tiệm Gia Vị', type: 'SHOP', x: 237, y: 771, rx: 35, ry: 28, ring: 'OUTER', tint: '#dc2626', shopId: 'shop_01' },
 
-  // === CỘT TRÁI (X_L = 62) ===
-  { id: 'l-1', label: 'Tiệm Gia Vị', type: 'SHOP', x: X_L, y: Y7, ring: 'OUTER', tint: '#dc2626', shopId: 'shop_01' },
-  { id: 'l-2', label: 'Vườn Rau Củ', type: 'SHOP', x: X_L, y: Y6, ring: 'OUTER', tint: '#3f6212', shopId: 'shop_05' },
-  { id: 'l-3', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: X_L, y: Y5, ring: 'OUTER' },
-  { id: 'l-4', label: 'Thủy Cung Cá Voi', type: 'SHOP', x: X_L, y: Y4, ring: 'OUTER', tint: '#e7c98f', shopId: 'shop_09' },
-  { id: 'l-5', label: '+1 Thẻ', type: 'CARD_ADD', x: X_L, y: Y3, ring: 'OUTER' },
-  { id: 'l-6', label: 'Tiệm Trà Hồng', type: 'SHOP', x: X_L, y: Y2, ring: 'OUTER', tint: '#f97316', shopId: 'shop_15' },
-  { id: 'l-7', label: 'Quán Cà Phê Đá', type: 'SHOP', x: X_L, y: Y1, ring: 'OUTER', tint: '#5c4b43', shopId: 'shop_16' },
+  // === CỘT TRÁI ===
+  { id: 'l-1', label: 'Tiệm Gia Vị', type: 'SHOP', x: 90, y: 635, rx: 33.5, ry: 26, ring: 'OUTER', tint: '#dc2626', shopId: 'shop_01' },
+  { id: 'l-2', label: 'Vườn Rau Củ', type: 'SHOP', x: 104, y: 535, rx: 33, ry: 25, ring: 'OUTER', tint: '#3f6212', shopId: 'shop_05' },
+  { id: 'l-3', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: 113, y: 449, rx: 32.5, ry: 24, ring: 'OUTER' },
+  { id: 'l-4', label: 'Thủy Cung Cá Voi', type: 'SHOP', x: 121, y: 365, rx: 32, ry: 24, ring: 'OUTER', tint: '#e7c98f', shopId: 'shop_09' },
+  { id: 'l-5', label: '+1 Thẻ', type: 'CARD_ADD', x: 142, y: 282, rx: 33.5, ry: 24, ring: 'OUTER' },
+  { id: 'l-6', label: 'Tiệm Trà Hồng', type: 'SHOP', x: 153, y: 201, rx: 31, ry: 22.5, ring: 'OUTER', tint: '#f97316', shopId: 'shop_15' },
+  { id: 'l-7', label: 'Quán Cà Phê Đá', type: 'SHOP', x: 170, y: 120, rx: 31, ry: 22, ring: 'OUTER', tint: '#5c4b43', shopId: 'shop_16' },
 
-  // === TRỤC DỌC A (X_A = 304) ===
-  { id: 'a-1', label: '+1 Thẻ', type: 'CARD_ADD', x: X_A, y: Y1, ring: 'MIDDLE' },
-  { id: 'a-2', label: 'Tiệm Trà Hồng', type: 'SHOP', x: X_A, y: Y2, ring: 'MIDDLE', tint: '#f97316', shopId: 'shop_15' },
-  { id: 'a-3', label: 'Vô trường', type: 'SKIP_TURN', x: X_A, y: Y3, ring: 'MIDDLE' },
-  { id: 'a-4', label: 'Thủy Cung Cá Voi', type: 'SHOP', x: X_A, y: Y4, ring: 'MIDDLE', tint: '#e7c98f', shopId: 'shop_09' },
-  { id: 'a-5', label: 'Công Viên Kem', type: 'SHOP', x: X_A, y: Y5, ring: 'MIDDLE', tint: '#fef08a', shopId: 'shop_10' },
-  { id: 'a-6', label: 'Vườn Rau Củ', type: 'SHOP', x: X_A, y: Y6, ring: 'MIDDLE', tint: '#3f6212', shopId: 'shop_05' },
-  { id: 'a-7', label: '+1 Thẻ', type: 'CARD_ADD', x: X_A, y: Y7, ring: 'MIDDLE' },
+  // === TRỤC DỌC A ===
+  { id: 'a-1', label: '+1 Thẻ', type: 'CARD_ADD', x: 404, y: 124, rx: 32, ry: 22.5, ring: 'MIDDLE' },
+  { id: 'a-2', label: 'Tiệm Trà Hồng', type: 'SHOP', x: 399, y: 202, rx: 29.5, ry: 22, ring: 'MIDDLE', tint: '#f97316', shopId: 'shop_15' },
+  { id: 'a-3', label: 'Vô trường', type: 'SKIP_TURN', x: 398, y: 283, rx: 32.5, ry: 24.5, ring: 'MIDDLE' },
+  { id: 'a-4', label: 'Thủy Cung Cá Voi', type: 'SHOP', x: 397, y: 366, rx: 31, ry: 23.5, ring: 'MIDDLE', tint: '#e7c98f', shopId: 'shop_09' },
+  { id: 'a-5', label: 'Công Viên Kem', type: 'SHOP', x: 392, y: 451, rx: 29.5, ry: 24, ring: 'MIDDLE', tint: '#fef08a', shopId: 'shop_10' },
+  { id: 'a-6', label: 'Vườn Rau Củ', type: 'SHOP', x: 391, y: 537, rx: 31, ry: 24.5, ring: 'MIDDLE', tint: '#3f6212', shopId: 'shop_05' },
+  { id: 'a-7', label: '+1 Thẻ', type: 'CARD_ADD', x: 376, y: 639, rx: 33.5, ry: 27, ring: 'MIDDLE' },
 
-  // === TRỤC DỌC B (X_B = 494) ===
-  { id: 'm-1', label: 'Tiệm Bánh Ngọt', type: 'SHOP', x: X_B, y: Y1, ring: 'MIDDLE', tint: '#6b4c3b', shopId: 'shop_17' },
-  { id: 'm-2', label: 'Tiệm Mỹ Phẩm', type: 'SHOP', x: X_B, y: Y2, ring: 'MIDDLE', tint: '#e7e2c3', shopId: 'shop_11' },
-  { id: 'm-3', label: 'Tiệm Sách & Quà', type: 'SHOP', x: X_B, y: Y3, ring: 'MIDDLE', tint: '#fb923c', shopId: 'shop_12' },
-  { id: 'm-4', label: 'Vô trường', type: 'SKIP_TURN', x: X_B, y: Y4, ring: 'MIDDLE' },
-  { id: 'm-5', label: 'Công Viên Kem', type: 'SHOP', x: X_B, y: Y5, ring: 'MIDDLE', tint: '#fef08a', shopId: 'shop_10' },
-  { id: 'm-6', label: 'Tiệm Nước & Hồ', type: 'SHOP', x: X_B, y: Y6, ring: 'MIDDLE', tint: '#0ea5e9', shopId: 'shop_06' },
-  { id: 'm-7', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: X_B, y: Y7, ring: 'MIDDLE' },
+  // === TRỤC DỌC B ===
+  { id: 'm-1', label: 'Tiệm Bánh Ngọt', type: 'SHOP', x: 603, y: 121, rx: 29.5, ry: 21.5, ring: 'MIDDLE', tint: '#6b4c3b', shopId: 'shop_17' },
+  { id: 'm-2', label: 'Tiệm Mỹ Phẩm', type: 'SHOP', x: 600, y: 208, rx: 28, ry: 21.5, ring: 'MIDDLE', tint: '#e7e2c3', shopId: 'shop_11' },
+  { id: 'm-3', label: 'Tiệm Sách & Quà', type: 'SHOP', x: 598, y: 284, rx: 31.5, ry: 23.5, ring: 'MIDDLE', tint: '#fb923c', shopId: 'shop_12' },
+  { id: 'm-4', label: 'Vô trường', type: 'SKIP_TURN', x: 600, y: 372, rx: 29.5, ry: 22.5, ring: 'MIDDLE' },
+  { id: 'm-5', label: 'Công Viên Kem', type: 'SHOP', x: 606, y: 452, rx: 29.5, ry: 22.5, ring: 'MIDDLE', tint: '#fef08a', shopId: 'shop_10' },
+  { id: 'm-6', label: 'Tiệm Nước & Hồ', type: 'SHOP', x: 608, y: 538, rx: 31, ry: 24, ring: 'MIDDLE', tint: '#0ea5e9', shopId: 'shop_06' },
+  { id: 'm-7', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: 610, y: 640, rx: 34.5, ry: 27, ring: 'MIDDLE' },
 
-  // === TRỤC GIỮA: TRƯỜNG HỌC & Ô TỐT NGHIỆP (X_M = 580) ===
-  { id: 'school-0', label: 'Trường học', type: 'SCHOOL', x: X_M, y: Y4, ring: 'MIDDLE', tint: '#22c55e' },
-  { id: 'm-mid-g', label: 'Ô Tốt nghiệp', type: 'GRADUATION', x: X_M, y: Y3, ring: 'MIDDLE', tint: '#16a34a' },
+  // === TRỤC GIỮA: TRƯỜNG HỌC & Ô TỐT NGHIỆP ===
+  { id: 'school-0', label: 'Trường học', type: 'SCHOOL', x: 699, y: 372, rx: 34, ry: 25, ring: 'MIDDLE', tint: '#22c55e' },
+  { id: 'm-mid-g', label: 'Ô Tốt nghiệp', type: 'GRADUATION', x: 698, y: 286, rx: 33, ry: 25, ring: 'MIDDLE', tint: '#16a34a' },
 
-  // === TRỤC DỌC C (X_C = 738) ===
-  { id: 'c-1', label: 'Tiệm Băng Kính', type: 'SHOP', x: X_C, y: Y1, ring: 'MIDDLE', tint: '#f472b6', shopId: 'shop_19' },
-  { id: 'c-2', label: 'Xưởng Giấy Cuộn', type: 'SHOP', x: X_C, y: Y2, ring: 'MIDDLE', tint: '#38bdf8', shopId: 'shop_18' },
-  { id: 'c-3', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: X_C, y: Y3, ring: 'MIDDLE' },
-  { id: 'c-4', label: 'Động Pha Lê', type: 'SHOP', x: X_C, y: Y4, ring: 'MIDDLE', tint: '#6b4c3b', shopId: 'shop_13' },
-  { id: 'c-5', label: 'Tiệm Gà Rán', type: 'SHOP', x: X_C, y: Y5, ring: 'MIDDLE', tint: '#84cc16', shopId: 'shop_08' },
-  { id: 'c-6', label: 'Nhà Máy Bánh', type: 'SHOP', x: X_C, y: Y6, ring: 'MIDDLE', tint: '#4338ca', shopId: 'shop_07' },
-  { id: 'c-7', label: 'Sắc Màu & Bút', type: 'SHOP', x: X_C, y: Y7, ring: 'MIDDLE', tint: '#6ee7b7', shopId: 'shop_03' },
+  // === TRỤC DỌC C ===
+  { id: 'c-1', label: 'Tiệm Băng Kính', type: 'SHOP', x: 874, y: 121, rx: 30.5, ry: 21.5, ring: 'MIDDLE', tint: '#f472b6', shopId: 'shop_19' },
+  { id: 'c-2', label: 'Xưởng Giấy Cuộn', type: 'SHOP', x: 877, y: 202, rx: 31, ry: 21, ring: 'MIDDLE', tint: '#38bdf8', shopId: 'shop_18' },
+  { id: 'c-3', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: 878, y: 281, rx: 33.5, ry: 24.5, ring: 'MIDDLE' },
+  { id: 'c-4', label: 'Động Pha Lê', type: 'SHOP', x: 882, y: 366, rx: 32, ry: 23.5, ring: 'MIDDLE', tint: '#6b4c3b', shopId: 'shop_13' },
+  { id: 'c-5', label: 'Tiệm Gà Rán', type: 'SHOP', x: 885, y: 450, rx: 31, ry: 23.5, ring: 'MIDDLE', tint: '#84cc16', shopId: 'shop_08' },
+  { id: 'c-6', label: 'Nhà Máy Bánh', type: 'SHOP', x: 897, y: 540, rx: 31.5, ry: 25, ring: 'MIDDLE', tint: '#4338ca', shopId: 'shop_07' },
+  { id: 'c-7', label: 'Sắc Màu & Bút', type: 'SHOP', x: 891, y: 645, rx: 31, ry: 26, ring: 'MIDDLE', tint: '#6ee7b7', shopId: 'shop_03' },
 ];
+
+export const NODE_ELLIPSE_MAP: Record<string, { rx: number; ry: number }> = RAW_NODES.reduce((acc, n) => {
+  acc[n.id] = { rx: n.rx, ry: n.ry };
+  return acc;
+}, {} as Record<string, { rx: number; ry: number }>);
 
 export const NODE_TINT_MAP: Record<string, string> = RAW_NODES.reduce((acc, n) => {
   if (n.tint) acc[n.id] = n.tint;
@@ -468,13 +463,43 @@ for (const edge of BOARD_EDGES) {
 export const START_NODE_IDS = ['start-0'];
 export const BUS_STOP_NODE_IDS = BOARD_NODES.filter((n) => n.type === 'BUS_STOP').map((n) => n.id);
 
-export function createInitialShops(): ShopState[] {
-  return SHOP_BLUEPRINTS.map((bp) => ({
+export function createInitialShops(targetTotal?: number): ShopState[] {
+  const counts = SHOP_BLUEPRINTS.map((bp) => bp.initialCrates);
+  const defaultSum = counts.reduce((sum, n) => sum + n, 0);
+
+  if (typeof targetTotal === 'number' && Number.isFinite(targetTotal) && targetTotal !== defaultSum) {
+    const clamped = Math.max(SHOP_BLUEPRINTS.length, Math.min(SHOP_BLUEPRINTS.length * 3, Math.round(targetTotal)));
+    // Guarantee every shop starts with at least 1 crate, then prioritize larger flagship shops up to max 3
+    for (let i = 0; i < counts.length; i++) counts[i] = 1;
+    let remaining = clamped - SHOP_BLUEPRINTS.length;
+    const priorityIndices = SHOP_BLUEPRINTS.map((bp, idx) => ({ idx, base: bp.initialCrates }))
+      .sort((a, b) => b.base - a.base || a.idx - b.idx)
+      .map((entry) => entry.idx);
+
+    // First give +1 to 3-crate flagships, then 2-crate shops, then another +1 to 3-crate flagships
+    const passes = [
+      priorityIndices.filter((i) => SHOP_BLUEPRINTS[i].initialCrates >= 3),
+      priorityIndices.filter((i) => SHOP_BLUEPRINTS[i].initialCrates >= 2),
+      priorityIndices,
+    ];
+    for (const pass of passes) {
+      for (const idx of pass) {
+        if (remaining <= 0) break;
+        if (counts[idx] < 3) {
+          counts[idx] += 1;
+          remaining -= 1;
+        }
+      }
+      if (remaining <= 0) break;
+    }
+  }
+
+  return SHOP_BLUEPRINTS.map((bp, idx) => ({
     id: bp.id,
     name: bp.name,
     nodeId: bp.nodeId,
-    initialCrates: bp.initialCrates,
-    crates: bp.initialCrates,
+    initialCrates: counts[idx],
+    crates: counts[idx],
     destroyed: false,
     protectedOnce: false,
     accentColor: bp.accentColor,

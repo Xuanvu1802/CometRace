@@ -22,8 +22,14 @@ export const MAX_HAND_SIZE = 6;
 export const STARTING_HAND_SIZE = 3;
 export const TURN_DURATION_SECONDS = 60;
 
-function nextTurnDeadline(): number {
-  return Date.now() + TURN_DURATION_SECONDS * 1000;
+export function getTurnDurationSeconds(state?: Pick<GameState, 'settings'> | null): number {
+  const val = state?.settings?.turnDurationSeconds;
+  if (val === 15 || val === 30 || val === 60) return val;
+  return TURN_DURATION_SECONDS;
+}
+
+function nextTurnDeadline(state?: Pick<GameState, 'settings'> | null): number {
+  return Date.now() + getTurnDurationSeconds(state) * 1000;
 }
 
 function nowTime(): string {
@@ -69,7 +75,7 @@ export function createInitialGameState(
   drafts: SetupPlayerDraft[],
   settings: GameSettings
 ): GameState {
-  const shops = createInitialShops();
+  const shops = createInitialShops(settings.totalCrates ?? 30);
   const equipmentDeck = createEquipmentDeck();
   const cometDeck = createCometDeck();
 
@@ -154,7 +160,7 @@ export function createInitialGameState(
     extraRollQueued: false,
     shopBoomRollPending: false,
     pendingCometFlips: 0,
-    turnDeadlineMs: nextTurnDeadline(),
+    turnDeadlineMs: nextTurnDeadline({ settings }),
     isTiebreaker: false,
     tiebreakerShopId: null,
     winnerIds: [],
@@ -3298,7 +3304,7 @@ export function flipNextCometCard(prevState: GameState): GameState {
     wasProtectedByCard,
     remainingQueueCount: state.pendingCometFlips,
   };
-  state.turnDeadlineMs = nextTurnDeadline();
+  state.turnDeadlineMs = nextTurnDeadline(state);
 
   return state;
 }
@@ -3335,7 +3341,7 @@ export function dismissCometReveal(prevState: GameState): GameState {
         return advanceToNextPlayer(afterEndCheck, true);
       }
       afterEndCheck.phase = 'ACTION';
-      afterEndCheck.turnDeadlineMs = nextTurnDeadline();
+      afterEndCheck.turnDeadlineMs = nextTurnDeadline(afterEndCheck);
       return afterEndCheck;
     }
   }
@@ -3392,7 +3398,7 @@ function advanceToNextPlayer(state: GameState, incrementRound: boolean): GameSta
   state.revealedTopCard = null;
   state.lastAutoCollect = null;
   state.lastSkillRestore = null;
-  state.turnDeadlineMs = nextTurnDeadline();
+  state.turnDeadlineMs = nextTurnDeadline(state);
 
   state.logs = [
     makeLog(state.round, `Đến lượt của ${nextPlayer.name}!`, 'INFO'),
@@ -3425,7 +3431,7 @@ export function endPlayerTurn(prevState: GameState): GameState {
     if (aliveShops.length > 0) {
       endCheck.phase = 'COMET_PHASE';
       endCheck.pendingCometFlips = 1;
-      endCheck.turnDeadlineMs = nextTurnDeadline();
+      endCheck.turnDeadlineMs = nextTurnDeadline(endCheck);
       endCheck.logs = [
         makeLog(
           endCheck.round,
@@ -3461,7 +3467,7 @@ export function handleTurnTimeout(prevState: GameState): GameState {
   // 2. Đang chờ phản ứng phòng thủ → bỏ qua phản ứng (mất thùng / tiếp tục)
   if (state.pendingReaction) {
     const resolved = resolveReaction(state, null);
-    resolved.turnDeadlineMs = nextTurnDeadline();
+    resolved.turnDeadlineMs = nextTurnDeadline(resolved);
     return resolved;
   }
 
@@ -3476,17 +3482,17 @@ export function handleTurnTimeout(prevState: GameState): GameState {
       }
       state.pendingSelection = null;
       state.logs = [
-        makeLog(state.round, `Hết 60 giây! Tự động bỏ bớt thẻ dư của ${cur.name}.`, 'INFO'),
+        makeLog(state.round, `Hết ${getTurnDurationSeconds(state)} giây! Tự động bỏ bớt thẻ dư của ${cur.name}.`, 'INFO'),
         ...state.logs,
       ].slice(0, 60);
     } else {
       state.pendingSelection = null;
       state.logs = [
-        makeLog(state.round, `Hết 60 giây! Tự động bỏ qua thao tác chọn mục tiêu của ${cur.name}.`, 'INFO'),
+        makeLog(state.round, `Hết ${getTurnDurationSeconds(state)} giây! Tự động bỏ qua thao tác chọn mục tiêu của ${cur.name}.`, 'INFO'),
         ...state.logs,
       ].slice(0, 60);
     }
-    state.turnDeadlineMs = nextTurnDeadline();
+    state.turnDeadlineMs = nextTurnDeadline(state);
   }
 
   // 4. Đang chờ gieo xúc xắc Nổ Shop → tự động gieo ngẫu nhiên
@@ -3494,7 +3500,7 @@ export function handleTurnTimeout(prevState: GameState): GameState {
     const randRoll = Math.floor(Math.random() * 6) + 1;
     state = applyDiceRoll(state, randRoll);
     state.logs = [
-      makeLog(state.round, `Hết 60 giây! Tự động gieo NỔ SHOP được ${randRoll} điểm.`, 'COMET'),
+      makeLog(state.round, `Hết ${getTurnDurationSeconds(state)} giây! Tự động gieo NỔ SHOP được ${randRoll} điểm.`, 'COMET'),
       ...state.logs,
     ].slice(0, 60);
     return state;
@@ -3528,7 +3534,7 @@ export function handleTurnTimeout(prevState: GameState): GameState {
       state.logs = [
         makeLog(
           state.round,
-          `Hết 60 giây! Tự động chọn hướng ngẫu nhiên cho ${startMover.name} để đi hết bước.`,
+          `Hết ${getTurnDurationSeconds(state)} giây! Tự động chọn hướng ngẫu nhiên cho ${startMover.name} để đi hết bước.`,
           'INFO'
         ),
         ...state.logs,
@@ -3537,7 +3543,7 @@ export function handleTurnTimeout(prevState: GameState): GameState {
         state.remainingSteps = 0;
         state.phase = 'ACTION';
       }
-      state.turnDeadlineMs = nextTurnDeadline();
+      state.turnDeadlineMs = nextTurnDeadline(state);
       return state;
     }
   }
@@ -3549,7 +3555,7 @@ export function handleTurnTimeout(prevState: GameState): GameState {
 
   const cur = state.players[state.currentPlayerIndex];
   state.logs = [
-    makeLog(state.round, `Hết 60 giây! Tự động chuyển lượt của ${cur?.name ?? 'người chơi'}.`, 'INFO'),
+    makeLog(state.round, `Hết ${getTurnDurationSeconds(state)} giây! Tự động chuyển lượt của ${cur?.name ?? 'người chơi'}.`, 'INFO'),
     ...state.logs,
   ].slice(0, 60);
   return endPlayerTurn(state);

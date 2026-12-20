@@ -2,12 +2,14 @@ import { Bot, Package, Sparkles, User, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   BOARD_EDGES,
+  BOARD_IMAGE_HEIGHT,
+  BOARD_IMAGE_URL,
+  BOARD_IMAGE_WIDTH,
   BOARD_NODE_MAP,
   BOARD_NODES,
-  NODE_TINT_MAP,
+  NODE_ELLIPSE_MAP,
   SHOP_BLUEPRINT_MAP,
   SHOP_BLUEPRINTS,
-  TILE_META,
 } from '../data/boardMap';
 import { ZODIAC_MAP } from '../data/zodiacs';
 import { BOT_DIFFICULTY_META } from '../game/BotAI';
@@ -27,7 +29,6 @@ import {
   GameState,
   ShopState,
 } from '../types/game';
-import { ShopIslandArt } from './ShopIslandArt';
 import { ZodiacPawn } from './ZodiacPawn';
 
 interface BoardCanvasProps {
@@ -46,268 +47,316 @@ interface BoardCanvasProps {
   onPlayerTargetClick?: (playerId: string) => void;
 }
 
-// Các cụm mây trắng bồng bềnh trên dải trời xanh phía trên bàn cờ
-const SKY_CLOUDS: { x: number; y: number; s: number }[] = [
-  { x: 64, y: 12, s: 1.0 },
-  { x: 185, y: 7, s: 0.78 },
-  { x: 356, y: 10, s: 0.9 },
-  { x: 528, y: 6, s: 1.05 },
-  { x: 695, y: 11, s: 0.85 },
-  { x: 842, y: 8, s: 0.92 },
-  { x: 948, y: 14, s: 0.76 },
-];
+/**
+ * Uniform 3D orange crate icon rendered at the EXACT same size across all 20 shops.
+ * Filled when stocked, dashed empty outline when already collected.
+ */
+function UniformCrateSlot({ x, y, filled }: { x: number; y: number; filled: boolean }) {
+  const w = 20;
+  const h = 13.5;
+  if (!filled) {
+    return (
+      <g transform={`translate(${x}, ${y})`}>
+        <rect
+          x={-w / 2}
+          y={-h / 2}
+          width={w}
+          height={h}
+          rx={2.8}
+          fill="rgba(15,23,42,0.42)"
+          stroke="rgba(226,232,240,0.48)"
+          strokeWidth={1.5}
+          strokeDasharray="2.8 2.2"
+        />
+      </g>
+    );
+  }
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      {/* Grounded shadow */}
+      <ellipse cx={1} cy={h * 0.52} rx={w * 0.56} ry={3} fill="rgba(15,23,42,0.38)" />
+      {/* Front bright orange face */}
+      <rect
+        x={-w / 2}
+        y={-h * 0.12}
+        width={w}
+        height={h * 0.66}
+        rx={2}
+        fill="#f97316"
+        stroke="#7c2d12"
+        strokeWidth={1.3}
+      />
+      {/* Top sunlit face */}
+      <path
+        d={`M ${-w / 2} ${-h * 0.12} L ${-w * 0.26} ${-h * 0.58} L ${w * 0.72} ${-h * 0.58} L ${w / 2} ${-h * 0.12} Z`}
+        fill="#fdba74"
+        stroke="#7c2d12"
+        strokeWidth={1.25}
+        strokeLinejoin="round"
+      />
+      {/* Right shaded face */}
+      <path
+        d={`M ${w / 2} ${-h * 0.12} L ${w * 0.72} ${-h * 0.58} L ${w * 0.72} ${h * 0.08} L ${w / 2} ${h * 0.54} Z`}
+        fill="#ea580c"
+        stroke="#7c2d12"
+        strokeWidth={1.25}
+        strokeLinejoin="round"
+      />
+      {/* Crisp packing tape highlight */}
+      <rect x={-2.6} y={-h * 0.12} width={5.2} height={h * 0.34} fill="#fed7aa" opacity={0.82} />
+      <line x1={-2.6} y1={-h * 0.44} x2={7} y2={-h * 0.44} stroke="#fff7ed" strokeWidth={1.4} strokeLinecap="round" opacity={0.85} />
+    </g>
+  );
+}
 
-// Các cụm tán cây rừng dày đặc, nhiều tầng xanh sáng/đậm bao quanh 4 cạnh
-const FOREST_CLUSTERS: { x: number; y: number; r: number; c: string; hi?: string }[] = [
-  // Top dense canopy strip
-  { x: 10, y: 24, r: 44, c: '#15803d', hi: '#4ade80' },
-  { x: 52, y: 28, r: 34, c: '#22c55e', hi: '#86efac' },
-  { x: 98, y: 22, r: 36, c: '#16a34a', hi: '#4ade80' },
-  { x: 146, y: 20, r: 28, c: '#65a30d', hi: '#bef264' },
-  { x: 194, y: 18, r: 26, c: '#15803d', hi: '#4ade80' },
-  { x: 244, y: 20, r: 27, c: '#22c55e', hi: '#86efac' },
-  { x: 294, y: 18, r: 25, c: '#16a34a', hi: '#4ade80' },
-  { x: 342, y: 20, r: 26, c: '#4ade80', hi: '#bef264' },
-  { x: 392, y: 17, r: 25, c: '#15803d', hi: '#4ade80' },
-  { x: 440, y: 20, r: 26, c: '#22c55e', hi: '#86efac' },
-  { x: 488, y: 18, r: 27, c: '#16a34a', hi: '#4ade80' },
-  { x: 538, y: 19, r: 26, c: '#65a30d', hi: '#bef264' },
-  { x: 586, y: 18, r: 27, c: '#15803d', hi: '#4ade80' },
-  { x: 636, y: 20, r: 26, c: '#22c55e', hi: '#86efac' },
-  { x: 686, y: 18, r: 25, c: '#16a34a', hi: '#4ade80' },
-  { x: 734, y: 19, r: 27, c: '#4ade80', hi: '#bef264' },
-  { x: 784, y: 18, r: 26, c: '#15803d', hi: '#4ade80' },
-  { x: 834, y: 20, r: 28, c: '#22c55e', hi: '#86efac' },
-  { x: 886, y: 22, r: 34, c: '#16a34a', hi: '#4ade80' },
-  { x: 940, y: 26, r: 38, c: '#65a30d', hi: '#bef264' },
-  { x: 988, y: 28, r: 44, c: '#15803d', hi: '#4ade80' },
-  // Bottom dense canopy strip
-  { x: 14, y: 978, r: 42, c: '#15803d', hi: '#4ade80' },
-  { x: 72, y: 984, r: 34, c: '#22c55e', hi: '#86efac' },
-  { x: 138, y: 982, r: 32, c: '#16a34a', hi: '#4ade80' },
-  { x: 198, y: 984, r: 28, c: '#65a30d', hi: '#bef264' },
-  { x: 254, y: 984, r: 28, c: '#15803d', hi: '#4ade80' },
-  { x: 312, y: 984, r: 28, c: '#22c55e', hi: '#86efac' },
-  { x: 372, y: 985, r: 27, c: '#16a34a', hi: '#4ade80' },
-  { x: 432, y: 984, r: 28, c: '#4ade80', hi: '#bef264' },
-  { x: 492, y: 985, r: 27, c: '#15803d', hi: '#4ade80' },
-  { x: 552, y: 984, r: 28, c: '#22c55e', hi: '#86efac' },
-  { x: 612, y: 985, r: 27, c: '#16a34a', hi: '#4ade80' },
-  { x: 672, y: 984, r: 28, c: '#65a30d', hi: '#bef264' },
-  { x: 732, y: 985, r: 27, c: '#15803d', hi: '#4ade80' },
-  { x: 792, y: 984, r: 29, c: '#22c55e', hi: '#86efac' },
-  { x: 852, y: 982, r: 32, c: '#16a34a', hi: '#4ade80' },
-  { x: 916, y: 980, r: 36, c: '#4ade80', hi: '#bef264' },
-  { x: 978, y: 976, r: 44, c: '#15803d', hi: '#4ade80' },
-  // Left lush strip
-  { x: 12, y: 98, r: 34, c: '#16a34a', hi: '#4ade80' },
-  { x: 8, y: 158, r: 38, c: '#65a30d', hi: '#bef264' },
-  { x: 14, y: 218, r: 34, c: '#15803d', hi: '#4ade80' },
-  { x: 10, y: 278, r: 36, c: '#22c55e', hi: '#86efac' },
-  { x: 12, y: 340, r: 34, c: '#16a34a', hi: '#4ade80' },
-  { x: 8, y: 404, r: 36, c: '#4ade80', hi: '#bef264' },
-  { x: 14, y: 468, r: 36, c: '#15803d', hi: '#4ade80' },
-  { x: 10, y: 530, r: 34, c: '#22c55e', hi: '#86efac' },
-  { x: 12, y: 594, r: 36, c: '#16a34a', hi: '#4ade80' },
-  { x: 8, y: 658, r: 36, c: '#65a30d', hi: '#bef264' },
-  { x: 14, y: 722, r: 34, c: '#15803d', hi: '#4ade80' },
-  { x: 10, y: 786, r: 36, c: '#22c55e', hi: '#86efac' },
-  { x: 12, y: 850, r: 34, c: '#16a34a', hi: '#4ade80' },
-  { x: 10, y: 916, r: 36, c: '#4ade80', hi: '#bef264' },
-  // Right lush strip
-  { x: 988, y: 98, r: 34, c: '#22c55e', hi: '#86efac' },
-  { x: 992, y: 158, r: 38, c: '#15803d', hi: '#4ade80' },
-  { x: 986, y: 218, r: 34, c: '#65a30d', hi: '#bef264' },
-  { x: 990, y: 278, r: 36, c: '#16a34a', hi: '#4ade80' },
-  { x: 988, y: 340, r: 34, c: '#22c55e', hi: '#86efac' },
-  { x: 992, y: 404, r: 36, c: '#15803d', hi: '#4ade80' },
-  { x: 986, y: 468, r: 36, c: '#4ade80', hi: '#bef264' },
-  { x: 990, y: 530, r: 34, c: '#16a34a', hi: '#4ade80' },
-  { x: 988, y: 594, r: 36, c: '#15803d', hi: '#4ade80' },
-  { x: 992, y: 658, r: 36, c: '#22c55e', hi: '#86efac' },
-  { x: 986, y: 722, r: 34, c: '#65a30d', hi: '#bef264' },
-  { x: 990, y: 786, r: 36, c: '#16a34a', hi: '#4ade80' },
-  { x: 988, y: 850, r: 34, c: '#15803d', hi: '#4ade80' },
-  { x: 990, y: 916, r: 36, c: '#22c55e', hi: '#86efac' },
-];
+/**
+ * Exact perspective ellipse radii matching each painted circular tile on the 1200×896 clean board.
+ */
+function getNodeEllipse(node: BoardNode): { rx: number; ry: number } {
+  return NODE_ELLIPSE_MAP[node.id] ?? { rx: 32, ry: 24 };
+}
 
-// Hoa nhỏ & đá cuội trang trí dọc viền cỏ hai bên hông bàn cờ giống ảnh mẫu
-const SIDE_PROPS: { x: number; y: number; kind: 'flower' | 'rock'; color?: string }[] = [
-  { x: 20, y: 248, kind: 'flower', color: '#f472b6' },
-  { x: 16, y: 318, kind: 'rock' },
-  { x: 21, y: 618, kind: 'flower', color: '#fdf2f8' },
-  { x: 17, y: 752, kind: 'rock' },
-  { x: 981, y: 246, kind: 'rock' },
-  { x: 979, y: 560, kind: 'flower', color: '#f472b6' },
-  { x: 982, y: 690, kind: 'rock' },
-  { x: 980, y: 812, kind: 'flower', color: '#fdf2f8' },
-];
-
-function renderSpecialTileContent(node: BoardNode) {
+/**
+ * Compact crisp Vietnamese badge drawn as a perspective-matched ellipse covering ONLY
+ * tiles whose raw image text was misleading/garbled ("HỖ TRỢ", blank SHOP circle, wrong icon).
+ */
+function renderTileRuleBadge(node: BoardNode, rx: number, ry: number, shop?: ShopState) {
   switch (node.type) {
-    case 'START':
+    case 'SHOP': {
       return (
-        <g>
-          {/* Checkered mini flags arcing on the upper-right rim */}
-          <g transform="translate(22, -26) rotate(-14)">
-            <rect x={-9} y={-6} width={18} height={11} rx={1.5} fill="#ffffff" stroke="#0f172a" strokeWidth={1.2} />
-            <rect x={-9} y={-6} width={4.5} height={3.6} fill="#0f172a" />
-            <rect x={0} y={-6} width={4.5} height={3.6} fill="#0f172a" />
-            <rect x={-4.5} y={-2.4} width={4.5} height={3.6} fill="#0f172a" />
-            <rect x={4.5} y={-2.4} width={4.5} height={3.6} fill="#0f172a" />
-            <rect x={-9} y={1.2} width={4.5} height={3.8} fill="#0f172a" />
-            <rect x={0} y={1.2} width={4.5} height={3.8} fill="#0f172a" />
-          </g>
-          <g transform="translate(36, -15) rotate(16)">
-            <rect x={-8} y={-5} width={16} height={10} rx={1.5} fill="#ffffff" stroke="#0f172a" strokeWidth={1.2} />
-            <rect x={-8} y={-5} width={4} height={3.3} fill="#0f172a" />
-            <rect x={0} y={-5} width={4} height={3.3} fill="#0f172a" />
-            <rect x={-4} y={-1.7} width={4} height={3.3} fill="#0f172a" />
-            <rect x={4} y={-1.7} width={4} height={3.3} fill="#0f172a" />
-            <rect x={-8} y={1.6} width={4} height={3.4} fill="#0f172a" />
-            <rect x={0} y={1.6} width={4} height={3.4} fill="#0f172a" />
-          </g>
+        <g pointerEvents="none">
+          <ellipse
+            rx={rx - 4.5}
+            ry={ry - 4.5}
+            fill="none"
+            stroke={shop?.destroyed ? '#ef4444' : 'rgba(15,23,42,0.4)'}
+            strokeWidth={1.8}
+          />
+          <rect
+            x={-15.5}
+            y={-10}
+            width={31}
+            height={20}
+            rx={10}
+            fill={shop?.destroyed ? '#7f1d1d' : shop && shop.crates > 0 ? '#0f172a' : '#475569'}
+            fillOpacity={0.88}
+            stroke={shop?.destroyed ? '#fca5a5' : '#ffffff'}
+            strokeWidth={1.5}
+          />
           <text
-            y={5}
+            y={0.8}
             textAnchor="middle"
             dominantBaseline="central"
-            fontSize={23}
+            fontSize={shop?.destroyed ? 13.5 : 12}
             fontWeight={900}
-            fontStyle="italic"
-            fill="#ffffff"
-            stroke="#0f172a"
-            strokeWidth={1.5}
-            paintOrder="stroke"
-            letterSpacing={0.6}
-            transform="rotate(-8)"
+            fill={shop?.destroyed ? '#fca5a5' : shop && shop.crates > 0 ? '#fef08a' : '#e2e8f0'}
           >
-            START
-          </text>
-        </g>
-      );
-
-    case 'BUS_STOP':
-      return (
-        <g transform="translate(0, 1)">
-          <rect x={-15} y={-7.5} width={30} height={13} rx={4} fill="#fb923c" stroke="#7c2d12" strokeWidth={1.6} />
-          <rect x={-11} y={-5} width={6.5} height={4.5} rx={1} fill="#e0f2fe" />
-          <rect x={-2.5} y={-5} width={6.5} height={4.5} rx={1} fill="#e0f2fe" />
-          <rect x={5.5} y={-5} width={5.5} height={4.5} rx={1} fill="#e0f2fe" />
-          <circle cx={-8} cy={6.5} r={3.2} fill="#0f172a" stroke="#e2e8f0" strokeWidth={1.1} />
-          <circle cx={8} cy={6.5} r={3.2} fill="#0f172a" stroke="#e2e8f0" strokeWidth={1.1} />
-        </g>
-      );
-
-    case 'SHOP_BOOM':
-      return (
-        <g>
-          <text y={-5.5} textAnchor="middle" dominantBaseline="central" fontSize={11.5} fontWeight={900} fill="#ffffff">
-            NỔ
-          </text>
-          <text y={7.5} textAnchor="middle" dominantBaseline="central" fontSize={9.5} fontWeight={900} fill="#fef08a">
-            SHOP
-          </text>
-        </g>
-      );
-
-    case 'SKIP_TURN': {
-      const isStopLabel = node.label.toLowerCase().includes('stop');
-      return (
-        <g>
-          <text y={-5.5} textAnchor="middle" dominantBaseline="central" fontSize={isStopLabel ? 11 : 10.2} fontWeight={900} fill="#ffffff">
-            {isStopLabel ? 'STOP' : 'VÔ'}
-          </text>
-          <text y={7.5} textAnchor="middle" dominantBaseline="central" fontSize={isStopLabel ? 7.8 : 7.4} fontWeight={900} fill="#fef2f2">
-            {isStopLabel ? '1 LƯỢT' : 'TRƯỜNG'}
+            {shop?.destroyed ? '×' : shop && shop.crates > 0 ? `×${shop.crates}` : '0'}
           </text>
         </g>
       );
     }
 
-    case 'MOVE_FORWARD_3':
+    case 'SKIP_TURN': {
+      const isSchool = node.label.toLowerCase().includes('trường');
       return (
-        <g>
-          <text y={-5.5} textAnchor="middle" dominantBaseline="central" fontSize={9.5} fontWeight={900} fill="#fef08a">
-            ĐI
+        <g pointerEvents="none">
+          <ellipse
+            rx={rx - 0.5}
+            ry={ry - 0.5}
+            fill={isSchool ? '#b91c1c' : '#9f1239'}
+            stroke="#ffffff"
+            strokeWidth={2.8}
+          />
+          <ellipse
+            rx={rx - 5}
+            ry={ry - 4.5}
+            fill="none"
+            stroke="rgba(255,255,255,0.48)"
+            strokeWidth={1.25}
+          />
+          {isSchool ? (
+            <>
+              <text
+                y={-5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={10}
+                fontWeight={900}
+                fill="#fef08a"
+              >
+                VÔ
+              </text>
+              <text
+                y={6}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={8.2}
+                fontWeight={900}
+                fill="#ffffff"
+              >
+                TRƯỜNG
+              </text>
+            </>
+          ) : (
+            <>
+              <text
+                y={-5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={9.8}
+                fontWeight={900}
+                fill="#fef08a"
+              >
+                STOP
+              </text>
+              <text
+                y={6}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={8.2}
+                fontWeight={900}
+                fill="#ffffff"
+              >
+                1 LƯỢT
+              </text>
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'SHOP_BOOM':
+      return (
+        <g pointerEvents="none">
+          <ellipse rx={rx - 0.5} ry={ry - 0.5} fill="#dc2626" stroke="#ffffff" strokeWidth={2.8} />
+          <ellipse
+            rx={rx - 5}
+            ry={ry - 4.5}
+            fill="none"
+            stroke="#fef08a"
+            strokeWidth={1.5}
+            strokeDasharray="3.8 2.6"
+          />
+          <text
+            y={-5}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={10.5}
+            fontWeight={900}
+            fill="#fef08a"
+          >
+            NỔ
           </text>
-          <text y={7} textAnchor="middle" dominantBaseline="central" fontSize={10.5} fontWeight={900} fill="#ffffff">
-            3 Ô →
+          <text
+            y={6.2}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={9.2}
+            fontWeight={900}
+            fill="#ffffff"
+          >
+            SHOP
           </text>
         </g>
       );
 
-    case 'CARD_ADD':
+    case 'MOVE_FORWARD_3':
       return (
-        <g>
-          <rect x={-12} y={-10} width={14} height={19} rx={2.5} fill="#dcfce7" stroke="#14532d" strokeWidth={1.6} transform="rotate(-12)" />
-          <text x={6.5} y={1} textAnchor="middle" dominantBaseline="central" fontSize={11.5} fontWeight={900} fill="#fef08a" stroke="#14532d" strokeWidth={0.4}>
-            +1
+        <g pointerEvents="none">
+          <ellipse rx={rx - 0.5} ry={ry - 0.5} fill="#eab308" stroke="#ffffff" strokeWidth={2.8} />
+          <ellipse rx={rx - 5} ry={ry - 4.5} fill="#dc2626" stroke="#fef08a" strokeWidth={1.3} />
+          <text
+            y={-4.8}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={10.8}
+            fontWeight={900}
+            fill="#fef08a"
+          >
+            ĐI 3
+          </text>
+          <text
+            y={6.8}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={9}
+            fontWeight={900}
+            fill="#ffffff"
+          >
+            Ô →
           </text>
         </g>
       );
 
     case 'CARD_DROP':
       return (
-        <g>
-          <rect x={-12} y={-10} width={14} height={19} rx={2.5} fill="#ffe4e6" stroke="#881337" strokeWidth={1.6} transform="rotate(-12)" />
-          <text x={6.5} y={1} textAnchor="middle" dominantBaseline="central" fontSize={11.5} fontWeight={900} fill="#fef08a" stroke="#881337" strokeWidth={0.4}>
+        <g pointerEvents="none">
+          <ellipse rx={rx - 0.5} ry={ry - 0.5} fill="#e11d48" stroke="#ffffff" strokeWidth={2.8} />
+          <ellipse
+            rx={rx - 5}
+            ry={ry - 4.5}
+            fill="none"
+            stroke="rgba(255,255,255,0.48)"
+            strokeWidth={1.25}
+          />
+          <text
+            y={-5}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={11.2}
+            fontWeight={900}
+            fill="#fef08a"
+          >
             -1
+          </text>
+          <text
+            y={6.8}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={9}
+            fontWeight={900}
+            fill="#ffffff"
+          >
+            THẺ
           </text>
         </g>
       );
 
     case 'LOSE_CRATE':
       return (
-        <g>
-          <rect x={-13} y={-8.5} width={17} height={13} rx={2} fill="#b45309" stroke="#fef3c7" strokeWidth={1.2} />
-          <line x1={-13} y1={-3} x2={4} y2={-3} stroke="#451a03" strokeWidth={1.5} />
-          <text x={8.5} y={7.5} textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={900} fill="#fef08a">
+        <g pointerEvents="none">
+          <ellipse rx={rx - 0.5} ry={ry - 0.5} fill="#92400e" stroke="#ffffff" strokeWidth={2.8} />
+          <ellipse
+            rx={rx - 5}
+            ry={ry - 4.5}
+            fill="none"
+            stroke="rgba(254,240,138,0.5)"
+            strokeWidth={1.25}
+          />
+          <text
+            y={-5}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={11.2}
+            fontWeight={900}
+            fill="#fef08a"
+          >
             -1
           </text>
-        </g>
-      );
-
-    case 'SKILL_RESTORE':
-      return (
-        <g>
-          <path
-            d="M -9 -6.5 A 11 11 0 0 1 10 -4.5 M 10 -11 L 10 -4.5 L 3.5 -4.5"
-            fill="none"
-            stroke="#16a34a"
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 9 5.5 A 11 11 0 0 1 -10 3.5 M -10 10 L -10 3.5 L -3.5 3.5"
-            fill="none"
-            stroke="#16a34a"
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <text y={16} textAnchor="middle" dominantBaseline="central" fontSize={6} fontWeight={900} fill="#14532d">
-            HỒI KN
+          <text
+            y={6.8}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={8.2}
+            fontWeight={900}
+            fill="#fde68a"
+          >
+            THÙNG
           </text>
         </g>
       );
 
-    case 'GRADUATION':
-      return (
-        <g>
-          {/* Graduation cap icon */}
-          <polygon points="0,-16 17,-8 0,0 -17,-8" fill="#ffffff" stroke="#14532d" strokeWidth={1.6} strokeLinejoin="round" />
-          <path d="M -9,-4 V 2 C -9,6 9,6 9,2 V -4" fill="#e2e8f0" stroke="#14532d" strokeWidth={1.2} />
-          <line x1={15} y1={-7} x2={15} y2={3} stroke="#fde047" strokeWidth={2} strokeLinecap="round" />
-          <circle cx={15} cy={4} r={2} fill="#fde047" />
-          <text y={14.5} textAnchor="middle" dominantBaseline="central" fontSize={6.2} fontWeight={900} fill="#fef08a" letterSpacing={0.2}>
-            TỐT NGHIỆP
-          </text>
-        </g>
-      );
-
-    case 'SCHOOL':
-    case 'PATH':
     default:
       return null;
   }
@@ -451,11 +500,11 @@ export function BoardCanvas({
     <div
       data-drop-self-zone="true"
       style={{
-        aspectRatio: '1 / 1',
-        width: 'min(100cqw, 100cqh)',
-        height: 'min(100cqw, 100cqh)',
+        aspectRatio: `${BOARD_IMAGE_WIDTH} / ${BOARD_IMAGE_HEIGHT}`,
+        width: `min(100cqw, calc(100cqh * ${BOARD_IMAGE_WIDTH} / ${BOARD_IMAGE_HEIGHT}))`,
+        height: `min(100cqh, calc(100cqw * ${BOARD_IMAGE_HEIGHT} / ${BOARD_IMAGE_WIDTH}))`,
       }}
-      className={`relative rounded-none sm:rounded-[18px] overflow-hidden border-0 sm:border-[3px] sm:comic-shadow select-none bg-[#4da832] transition-colors shrink-0 ${
+      className={`relative rounded-none sm:rounded-[18px] overflow-hidden border-0 sm:border-[3px] sm:comic-shadow select-none bg-[#2f9a26] transition-colors shrink-0 ${
         isSelfDropActive
           ? isSelfDropHovered
             ? 'max-sm:ring-inset ring-4 ring-emerald-400 sm:border-emerald-400 sm:ring-emerald-400/50'
@@ -463,40 +512,23 @@ export function BoardCanvas({
           : 'sm:border-[#163a12]'
       } ${shakeBoard ? 'animate-board-shake' : ''}`}
     >
-      {/* Pure-Vector Ultra-Crisp Board Surface (zero rasterized blur filters) */}
       <svg
-        viewBox="-12 -12 1024 1024"
+        viewBox={`0 0 ${BOARD_IMAGE_WIDTH} ${BOARD_IMAGE_HEIGHT}`}
         preserveAspectRatio="xMidYMid meet"
         shapeRendering="geometricPrecision"
         textRendering="geometricPrecision"
         className="relative z-10 w-full h-full block"
       >
         <defs>
-          <linearGradient id="skyHorizonGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#0284c7" />
-            <stop offset="55%" stopColor="#38bdf8" />
-            <stop offset="100%" stopColor="#bae6fd" />
-          </linearGradient>
-          <radialGradient id="meadowGrad" cx="50%" cy="54%" r="72%">
-            <stop offset="0%" stopColor="#4ade80" />
-            <stop offset="55%" stopColor="#22c55e" />
-            <stop offset="100%" stopColor="#14532d" />
-          </radialGradient>
-          <linearGradient id="asphaltGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#2a3037" />
-            <stop offset="50%" stopColor="#1e2228" />
-            <stop offset="100%" stopColor="#16191e" />
-          </linearGradient>
           <linearGradient id="cometOuterTailGrad" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#fb7185" stopOpacity="0" />
-            <stop offset="28%" stopColor="#ef4444" stopOpacity="0.32" />
-            <stop offset="62%" stopColor="#f97316" stopOpacity="0.82" />
-            <stop offset="88%" stopColor="#fde047" stopOpacity="0.96" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+            <stop offset="0%" stopColor="#ef4444" stopOpacity="0" />
+            <stop offset="28%" stopColor="#dc2626" stopOpacity="0.28" />
+            <stop offset="65%" stopColor="#f97316" stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#fb923c" stopOpacity="0.95" />
           </linearGradient>
           <linearGradient id="cometMidTailGrad" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#fb923c" stopOpacity="0" />
-            <stop offset="40%" stopColor="#facc15" stopOpacity="0.58" />
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0" />
+            <stop offset="40%" stopColor="#facc15" stopOpacity="0.52" />
             <stop offset="82%" stopColor="#fef08a" stopOpacity="0.95" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
           </linearGradient>
@@ -513,182 +545,62 @@ export function BoardCanvas({
           </radialGradient>
         </defs>
 
-        {/* Rich lush green grass meadow */}
-        <rect x={-12} y={-12} width={1024} height={1024} fill="url(#meadowGrad)" />
-
-        {/* Bright azure sky strip along top horizon with soft white clouds */}
-        <rect x={-12} y={-12} width={1024} height={50} fill="url(#skyHorizonGrad)" />
-        <g pointerEvents="none" opacity={0.92}>
-          {SKY_CLOUDS.map((cl, idx) => (
-            <g key={`cloud-${idx}`} transform={`translate(${cl.x}, ${cl.y}) scale(${cl.s})`}>
-              <ellipse cx={-16} cy={4} rx={16} ry={9} fill="#ffffff" />
-              <ellipse cx={0} cy={-1} rx={22} ry={12} fill="#ffffff" />
-              <ellipse cx={18} cy={4} rx={15} ry={8.5} fill="#ffffff" />
-            </g>
-          ))}
-        </g>
-
-        {/* Dense layered cartoon forest clusters hugging all 4 edges */}
-        <g pointerEvents="none">
-          {FOREST_CLUSTERS.map((f, i) => (
-            <g key={i}>
-              <circle cx={f.x} cy={f.y + 4} r={f.r} fill="#0f3d1d" opacity={0.55} />
-              <circle cx={f.x} cy={f.y} r={f.r} fill={f.c} stroke="#14532d" strokeWidth={1.6} />
-              <circle
-                cx={f.x - f.r * 0.24}
-                cy={f.y - f.r * 0.24}
-                r={f.r * 0.44}
-                fill={f.hi ?? '#86efac'}
-                opacity={0.42}
-              />
-            </g>
-          ))}
-          {/* Cute tiny flowers & stones peeking out of left/right foliage */}
-          {SIDE_PROPS.map((prop, i) =>
-            prop.kind === 'rock' ? (
-              <g key={`prop-${i}`} transform={`translate(${prop.x}, ${prop.y})`}>
-                <ellipse cx={0} cy={2} rx={7} ry={5} fill="#64748b" stroke="#334155" strokeWidth={1.2} />
-                <ellipse cx={-1.5} cy={0.5} rx={3} ry={2} fill="#cbd5e1" opacity={0.75} />
-              </g>
-            ) : (
-              <g key={`prop-${i}`} transform={`translate(${prop.x}, ${prop.y})`}>
-                <circle cx={-3.5} cy={-2} r={2.8} fill={prop.color ?? '#f472b6'} />
-                <circle cx={3.5} cy={-2} r={2.8} fill={prop.color ?? '#f472b6'} />
-                <circle cx={-2.5} cy={3.5} r={2.8} fill={prop.color ?? '#f472b6'} />
-                <circle cx={2.5} cy={3.5} r={2.8} fill={prop.color ?? '#f472b6'} />
-                <circle cx={0} cy={0.5} r={2.2} fill="#facc15" />
-              </g>
-            )
-          )}
-        </g>
-
-        {/* Pure-vector drop shadow + crisp white die-cut outer border around street board */}
-        <rect x={22} y={28} width={956} height={956} rx={40} fill="#091f10" opacity={0.42} />
-        <rect
-          x={22}
-          y={22}
-          width={956}
-          height={956}
-          rx={40}
-          fill="#ffffff"
-        />
-        <rect
-          x={27}
-          y={27}
-          width={946}
-          height={946}
-          rx={35}
-          fill="url(#asphaltGrad)"
-          stroke="#111827"
-          strokeWidth={2.5}
+        {/* Full-resolution illustrated game board */}
+        <image
+          href={BOARD_IMAGE_URL}
+          x={0}
+          y={0}
+          width={BOARD_IMAGE_WIDTH}
+          height={BOARD_IMAGE_HEIGHT}
+          preserveAspectRatio="none"
         />
 
-        {/* Bold white dashed center lane lines connecting all road edges */}
-        <g>
-          {BOARD_EDGES.map((edge) => {
-            const a = BOARD_NODE_MAP[edge.from];
-            const b = BOARD_NODE_MAP[edge.to];
-            if (!a || !b) return null;
-            const key = edge.from < edge.to ? `${edge.from}|${edge.to}` : `${edge.to}|${edge.from}`;
-            const isPreview = previewPath.has(key);
-            return (
-              <g key={`road-${key}`}>
-                {isPreview && (
+        {/* Dynamic hover route preview path highlight */}
+        {previewPath.size > 0 && (
+          <g pointerEvents="none">
+            {BOARD_EDGES.map((edge) => {
+              const key = edge.from < edge.to ? `${edge.from}|${edge.to}` : `${edge.to}|${edge.from}`;
+              if (!previewPath.has(key)) return null;
+              const a = BOARD_NODE_MAP[edge.from];
+              const b = BOARD_NODE_MAP[edge.to];
+              if (!a || !b) return null;
+              return (
+                <g key={`preview-${key}`}>
                   <line
                     x1={a.x}
                     y1={a.y}
                     x2={b.x}
                     y2={b.y}
                     stroke="#facc15"
-                    strokeWidth={20}
-                    strokeLinecap="round"
-                    opacity={0.48}
-                  />
-                )}
-                <line
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke={isPreview ? '#fde047' : '#ffffff'}
-                  strokeWidth={isPreview ? 5.5 : 3.8}
-                  strokeDasharray={isPreview ? 'none' : '12 11'}
-                  strokeLinecap="round"
-                  opacity={isPreview ? 1 : 0.92}
-                />
-              </g>
-            );
-          })}
-        </g>
-
-        {/* Signature thick colored Shop stub arms connecting each Shop island to its exact road circle(s) */}
-        <g pointerEvents="none">
-          {SHOP_BLUEPRINTS.map((bp) => {
-            const shop = shopById[bp.id];
-            if (!shop || shop.destroyed) return null;
-            return bp.stubNodeIds.map((nid) => {
-              const target = BOARD_NODE_MAP[nid];
-              if (!target) return null;
-              const sx = bp.stubX ?? bp.x;
-              const sy = bp.stubY ?? bp.y;
-              const waypoints = bp.stubWaypoints?.[nid] ?? [];
-              const points = [
-                `${sx},${sy}`,
-                ...waypoints.map((pt) => `${pt.x},${pt.y}`),
-                `${target.x},${target.y}`,
-              ].join(' ');
-              return (
-                <g key={`stub-${bp.id}-${nid}`}>
-                  {/* Thick crisp white sticker outline */}
-                  <polyline
-                    points={points}
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth={32}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {/* Dark cartoon trim */}
-                  <polyline
-                    points={points}
-                    fill="none"
-                    stroke="#111827"
                     strokeWidth={24}
                     strokeLinecap="round"
-                    strokeLinejoin="round"
+                    opacity={0.5}
                   />
-                  {/* Vibrant signature colored arm */}
-                  <polyline
-                    points={points}
-                    fill="none"
-                    stroke={bp.stubColor}
-                    strokeWidth={19}
+                  <line
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                    stroke="#fef08a"
+                    strokeWidth={7}
                     strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {/* Subtle center glossy highlight dash */}
-                  <polyline
-                    points={points}
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth={2.8}
-                    strokeDasharray="6 8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity={0.55}
                   />
                 </g>
               );
-            });
-          })}
-        </g>
+            })}
+          </g>
+        )}
 
-        {/* 20 Illustrated Shop Islands nestled inside the street blocks (clicking moves to their road node!) */}
+        {/* Dynamic Shop Overlays: click hitboxes, crate count badges, shield & destroyed overlays */}
         <g>
           {SHOP_BLUEPRINTS.map((bp) => {
             const shop = shopById[bp.id];
             if (!shop) return null;
             const nodeId = bp.nodeId;
+            const w = bp.islandW ?? 140;
+            const h = bp.islandH ?? 120;
+            const hw = w / 2;
+            const hh = h / 2;
             const isReachable = !cardSession && Boolean(reachableMap[nodeId]);
             const isSelectableTarget = selectionNodeIds.has(nodeId);
             const isDragShopTarget = Boolean(activeDragTargets?.shopIds.includes(shop.id));
@@ -703,6 +615,7 @@ export function BoardCanvas({
                 !sessionNodeIds.has(nodeId)
             );
             const interactive = isReachable || isSelectableTarget || isDragShopTarget;
+            const showHighlight = interactive || isSessionSelected || isHovered || isTiebreakerShop;
 
             return (
               <g
@@ -710,30 +623,148 @@ export function BoardCanvas({
                 transform={`translate(${bp.x}, ${bp.y})`}
                 data-drop-shop-id={shop.id}
                 className={interactive ? 'cursor-pointer' : isSessionDimmed ? 'cursor-not-allowed' : 'cursor-default'}
-                style={{ opacity: isSessionDimmed ? 0.5 : 1 }}
+                style={{ opacity: isSessionDimmed ? 0.45 : 1 }}
                 onMouseEnter={() => setHoveredNodeId(nodeId)}
                 onMouseLeave={() => setHoveredNodeId((prev) => (prev === nodeId ? null : prev))}
                 onClick={() => onNodeClick(nodeId)}
               >
-                <ShopIslandArt
-                  blueprint={bp}
-                  shop={shop}
-                  isTiebreakerShop={isTiebreakerShop}
-                  isInteractive={interactive || isSessionSelected}
-                  isHovered={isHovered}
+                {/* Invisible full-island hitbox + optional highlight border */}
+                <rect
+                  x={-hw}
+                  y={-hh}
+                  width={w}
+                  height={h}
+                  rx={18}
+                  fill={
+                    shop.destroyed
+                      ? 'rgba(15,23,42,0.72)'
+                      : isSessionSelected
+                        ? 'rgba(74,222,128,0.2)'
+                        : showHighlight
+                          ? 'rgba(250,204,21,0.12)'
+                          : 'transparent'
+                  }
+                  stroke={
+                    isSessionSelected
+                      ? '#4ade80'
+                      : isTiebreakerShop || isHovered || interactive
+                        ? '#facc15'
+                        : shop.destroyed
+                          ? '#ef4444'
+                          : 'transparent'
+                  }
+                  strokeWidth={showHighlight || shop.destroyed ? 5.5 : 0}
                 />
+
+                {/* Destroyed cross overlay */}
+                {shop.destroyed && (
+                  <g pointerEvents="none">
+                    <line x1={-32} y1={-32} x2={32} y2={32} stroke="#ef4444" strokeWidth={11} strokeLinecap="round" />
+                    <line x1={32} y1={-32} x2={-32} y2={32} stroke="#ef4444" strokeWidth={11} strokeLinecap="round" />
+                  </g>
+                )}
+
+                {/* Uniform-size live crate dock — visually hides 1 crate immediately when taken! */}
+                {!shop.destroyed && (() => {
+                  const totalSlots = Math.max(shop.initialCrates, shop.crates, 1);
+                  const isVertical = w <= 78;
+                  const gap = isVertical ? 23 : 26;
+                  const dockW = isVertical ? 34 : totalSlots * gap + 10;
+                  const dockH = isVertical ? totalSlots * gap + 10 : 26;
+                  const dockY = isVertical ? -4 : -Math.min(14, hh * 0.24);
+                  return (
+                    <g transform={`translate(0, ${dockY})`} pointerEvents="none">
+                      <rect
+                        x={-dockW / 2}
+                        y={-dockH / 2}
+                        width={dockW}
+                        height={dockH}
+                        rx={8}
+                        fill={shop.crates > 0 ? 'rgba(15,23,42,0.82)' : 'rgba(30,41,59,0.72)'}
+                        stroke={shop.crates > 0 ? '#fb923c' : '#94a3b8'}
+                        strokeWidth={1.8}
+                      />
+                      {Array.from({ length: totalSlots }).map((_, idx) => {
+                        const offset = (idx - (totalSlots - 1) / 2) * gap;
+                        return (
+                          <UniformCrateSlot
+                            key={idx}
+                            x={isVertical ? -1.4 : offset - 1.4}
+                            y={isVertical ? offset + 1.2 : 1.2}
+                            filled={idx < shop.crates}
+                          />
+                        );
+                      })}
+                    </g>
+                  );
+                })()}
+
+                {/* Crate count badge (×1 / ×2 / ×3 / HẾT) */}
+                {!shop.destroyed && (
+                  <g transform={`translate(${hw - 10}, ${-hh + 10})`} pointerEvents="none">
+                    <circle r={14.5} fill="rgba(15,23,42,0.32)" cy={1.8} />
+                    <circle
+                      r={14}
+                      fill={shop.crates > 0 ? '#fff7ed' : '#e2e8f0'}
+                      stroke={shop.crates > 0 ? '#c2410c' : '#475569'}
+                      strokeWidth={2.8}
+                    />
+                    <circle r={15.8} fill="none" stroke="#ffffff" strokeWidth={1.4} />
+                    <text
+                      y={0.8}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={shop.crates > 0 ? 12.2 : 7.8}
+                      fontWeight={900}
+                      fill={shop.crates > 0 ? '#9a3412' : '#334155'}
+                    >
+                      {shop.crates > 0 ? `×${shop.crates}` : 'HẾT'}
+                    </text>
+                  </g>
+                )}
+
+                {/* Shield dome badge */}
+                {!shop.destroyed && shop.protectedOnce && (
+                  <g transform={`translate(${-hw + 12}, ${-hh + 12})`} pointerEvents="none">
+                    <circle r={13} fill="#0ea5e9" stroke="#ffffff" strokeWidth={2.6} />
+                    <path d="M 0 -6 L 4.8 -3.4 V 1.2 C 4.8 4.4 2.4 6.2 0 7.4 C -2.4 6.2 -4.8 4.4 -4.8 1.2 V -3.4 Z" fill="#ffffff" />
+                  </g>
+                )}
+
+                {/* Compact crisp bottom Shop name ribbon */}
+                <g transform={`translate(0, ${hh - 8})`} pointerEvents="none">
+                  <rect
+                    x={-Math.min(hw - 3, 46)}
+                    y={-8.5}
+                    width={Math.min(w - 6, 92)}
+                    height={17}
+                    rx={6}
+                    fill={shop.destroyed ? '#0f172a' : 'rgba(15,23,42,0.88)'}
+                    stroke={shop.destroyed ? '#ef4444' : '#ffffff'}
+                    strokeWidth={1.4}
+                  />
+                  <text
+                    y={0.6}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={w <= 72 ? 7.2 : 8.8}
+                    fontWeight={800}
+                    fill={shop.destroyed ? '#fca5a5' : '#fef08a'}
+                    letterSpacing={0.2}
+                  >
+                    {bp.shortName}
+                  </text>
+                </g>
               </g>
             );
           })}
         </g>
 
-        {/* Circular Playable Road & Special Tiles on top of the dark asphalt grid */}
+        {/* Interactive Node Hitboxes, Highlights & Crisp Rule Labels */}
         <g>
           {BOARD_NODES.map((node) => {
             const isSchoolCampus = node.type === 'SCHOOL';
-            const meta = TILE_META[node.type];
             const shop = node.shopId ? shopById[node.shopId] : undefined;
-            const tint = NODE_TINT_MAP[node.id];
             const isReachable = !cardSession && Boolean(reachableMap[node.id]);
             const isSelectableTarget = selectionNodeIds.has(node.id);
             const isSessionTarget = sessionNodeIds.has(node.id);
@@ -756,31 +787,8 @@ export function BoardCanvas({
               hoveredNodeId === node.id ||
               Boolean(shop && hoveredNodeId && BOARD_NODE_MAP[hoveredNodeId]?.shopId === shop.id);
             const isCurrentPlayerNode = currentPlayer.nodeId === node.id;
-
             const interactive = isReachable || isSelectableTarget;
-            const radius =
-              node.type === 'START'
-                ? 56
-                : node.type === 'GRADUATION'
-                  ? 33
-                  : node.type === 'BUS_STOP'
-                    ? 29
-                    : node.type === 'SHOP'
-                      ? 27
-                      : node.type === 'SKILL_RESTORE'
-                        ? 29
-                        : node.type === 'PATH'
-                          ? 25
-                          : 28;
-
-            const circleFill =
-              node.type === 'SHOP'
-                ? shop?.destroyed
-                  ? '#334155'
-                  : tint ?? shop?.accentColor ?? '#fef08a'
-                : node.type === 'PATH' && tint
-                  ? tint
-                  : meta.bg;
+            const { rx, ry } = getNodeEllipse(node);
 
             return (
               <g
@@ -800,14 +808,61 @@ export function BoardCanvas({
                 onMouseLeave={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
                 onClick={() => onNodeClick(node.id)}
               >
-                {/* Reachable / Selection / Drag Target Pulse Ring */}
+                {/* Invisible generous tap target (especially helpful on mobile) */}
+                {isSchoolCampus ? (
+                  <rect
+                    x={-68}
+                    y={-52}
+                    width={136}
+                    height={104}
+                    rx={14}
+                    fill={isHovered || interactive ? 'rgba(250,204,21,0.14)' : 'transparent'}
+                    stroke={isHovered || interactive || isCurrentPlayerNode ? '#facc15' : 'transparent'}
+                    strokeWidth={isHovered || interactive || isCurrentPlayerNode ? 4.8 : 0}
+                  />
+                ) : (
+                  <ellipse rx={rx + 8} ry={ry + 8} fill="transparent" />
+                )}
+
+                {/* School name ribbon right below soccer field */}
+                {isSchoolCampus && (
+                  <g transform="translate(0, 48)" pointerEvents="none">
+                    <rect
+                      x={-48}
+                      y={-10}
+                      width={96}
+                      height={20}
+                      rx={6}
+                      fill="#991b1b"
+                      stroke="#ffffff"
+                      strokeWidth={1.6}
+                    />
+                    <text
+                      y={0.8}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={9.4}
+                      fontWeight={900}
+                      fill="#fef08a"
+                      letterSpacing={0.3}
+                    >
+                      TRƯỜNG HỌC
+                    </text>
+                  </g>
+                )}
+
+                {/* Clean perspective-matched rule badges covering only garbled/blank image tiles */}
+                {!isSchoolCampus && renderTileRuleBadge(node, rx, ry, shop)}
+
+                {/* Reachable / Selection / Target Pulse Ring */}
                 {!isSchoolCampus &&
                 ((isReachable && game.settings.showMoveHints) ||
                   isSelectableTarget ||
                   isDragShopTarget ||
                   isDragNodeTarget) ? (
-                  <circle
-                    r={radius + 8}
+                  <ellipse
+                    rx={rx + 6.5}
+                    ry={ry + 6}
                     fill={isDragHover || isSessionSelected ? 'rgba(74,222,128,0.34)' : 'none'}
                     stroke={
                       isDragHover || isSessionSelected
@@ -816,133 +871,35 @@ export function BoardCanvas({
                           ? '#38bdf8'
                           : '#facc15'
                     }
-                    strokeWidth={isDragHover || isSessionSelected ? 7 : 5}
+                    strokeWidth={isDragHover || isSessionSelected ? 7.5 : 5.5}
                     className={isSessionSelected ? '' : 'animate-target-pulse'}
+                    pointerEvents="none"
                   />
                 ) : null}
 
                 {/* Current player halo */}
                 {isCurrentPlayerNode && !isSchoolCampus && (
-                  <circle r={radius + 5} fill="none" stroke="#fef08a" strokeWidth={3.2} opacity={0.95} />
+                  <ellipse
+                    rx={rx + 3.5}
+                    ry={ry + 3.5}
+                    fill="none"
+                    stroke="#fef08a"
+                    strokeWidth={3.6}
+                    opacity={0.95}
+                    pointerEvents="none"
+                  />
                 )}
 
-                {isSchoolCampus ? (
-                  <g>
-                    {/* Pure-vector grounded shadow around School campus */}
-                    <rect x={-58} y={-62} width={116} height={136} rx={18} fill="#090d14" opacity={0.46} />
-                    {/* Thick white die-cut sticker border around School campus */}
-                    <rect
-                      x={-58}
-                      y={-68}
-                      width={116}
-                      height={136}
-                      rx={18}
-                      fill="#ffffff"
-                      stroke={
-                        isHovered || interactive || isCurrentPlayerNode
-                          ? '#facc15'
-                          : '#111827'
-                      }
-                      strokeWidth={isHovered || interactive || isCurrentPlayerNode ? 4.5 : 2.6}
-                    />
-                    {/* Bright red brick campus wall */}
-                    <rect x={-51} y={-61} width={102} height={122} rx={12} fill="#dc2626" stroke="#7f1d1d" strokeWidth={1.6} />
-                    {/* Lush light-green school courtyard */}
-                    <rect x={-43} y={-53} width={86} height={106} rx={7} fill="#a3e635" stroke="#166534" strokeWidth={1.8} />
-                    {/* Crisp sports pitch with white lines */}
-                    <rect x={-33} y={-14} width={66} height={45} rx={4} fill="#84cc16" stroke="#ffffff" strokeWidth={1.8} />
-                    <line x1={0} y1={-14} x2={0} y2={31} stroke="#ffffff" strokeWidth={1.6} />
-                    <circle cx={0} cy={8.5} r={7.5} fill="none" stroke="#ffffff" strokeWidth={1.6} />
-                    {/* Main school building (warm cream + bright red roof) */}
-                    <rect x={-36} y={-46} width={72} height={24} rx={4} fill="#fef9c3" stroke="#991b1b" strokeWidth={1.8} />
-                    <rect x={-39} y={-50} width={78} height={10} rx={3} fill="#ef4444" stroke="#7f1d1d" strokeWidth={1.4} />
-                    {/* Tiny flagpole */}
-                    <line x1={32} y1={-10} x2={32} y2={-30} stroke="#334155" strokeWidth={2} />
-                    <polygon points="32,-30 44,-26 32,-22" fill="#facc15" stroke="#b91c1c" strokeWidth={0.9} />
-                    {/* Bottom School ribbon */}
-                    <rect x={-45} y={37} width={90} height={19} rx={6} fill="#991b1b" stroke="#ffffff" strokeWidth={1.5} />
-                    <text
-                      y={46.8}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize={9}
-                      fontWeight={900}
-                      fill="#fef08a"
-                      letterSpacing={0.4}
-                    >
-                      TRƯỜNG HỌC
-                    </text>
-                  </g>
-                ) : (
-                  <g>
-                    {/* Pure-vector grounded shadow under circular tile */}
-                    <circle cy={3.5} r={radius + 2} fill="#090d14" opacity={0.46} />
-                    {/* Thick crisp white sticker ring */}
-                    <circle
-                      r={radius + 1.5}
-                      fill={circleFill}
-                      stroke={
-                        isHovered || interactive || isDragNodeTarget || isDragShopTarget
-                          ? '#facc15'
-                          : node.type === 'GRADUATION'
-                            ? '#fef08a'
-                            : node.type === 'SKILL_RESTORE'
-                              ? '#ffffff'
-                              : '#ffffff'
-                      }
-                      strokeWidth={node.type === 'START' ? 5.6 : node.type === 'GRADUATION' ? 4.8 : 4.2}
-                    />
-                    {/* Glossy top sheen arc */}
-                    <path
-                      d={`M ${-radius * 0.65} ${-radius * 0.25} A ${radius * 0.72} ${radius * 0.72} 0 0 1 ${radius * 0.65} ${-radius * 0.25}`}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth={node.type === 'START' ? 3.2 : 2.2}
-                      strokeLinecap="round"
-                      opacity={node.type === 'SKILL_RESTORE' ? 0.55 : 0.28}
-                    />
-                    {/* Inner ring like printed board nodes */}
-                    {node.type !== 'SHOP' && (
-                      <circle
-                        r={radius - 5.2}
-                        fill="none"
-                        stroke={
-                          node.type === 'START' || node.type === 'GRADUATION'
-                            ? '#ffffff'
-                            : 'rgba(17,24,39,0.55)'
-                        }
-                        strokeWidth={node.type === 'START' ? 1.8 : 1.5}
-                      />
-                    )}
-                    {node.type === 'SHOP' && (
-                      <g>
-                        <circle
-                          r={radius - 5}
-                          fill="none"
-                          stroke={shop?.destroyed ? '#ef4444' : 'rgba(17,24,39,0.52)'}
-                          strokeWidth={1.8}
-                        />
-                        {shop?.destroyed ? (
-                          <text y={1} textAnchor="middle" dominantBaseline="central" fontSize={14} fontWeight={900} fill="#ef4444">
-                            ×
-                          </text>
-                        ) : (
-                          <text
-                            y={0.8}
-                            textAnchor="middle"
-                            dominantBaseline="central"
-                            fontSize={10}
-                            fontWeight={900}
-                            fill="#0f172a"
-                            opacity={0.78}
-                          >
-                            {shop && shop.crates > 0 ? `×${shop.crates}` : '0'}
-                          </text>
-                        )}
-                      </g>
-                    )}
-                    {node.type !== 'SHOP' && renderSpecialTileContent(node)}
-                  </g>
+                {/* Hover glow ring */}
+                {isHovered && !isSchoolCampus && !isSessionDimmed && (
+                  <ellipse
+                    rx={rx + 2.5}
+                    ry={ry + 2.5}
+                    fill="rgba(250,204,21,0.12)"
+                    stroke="#facc15"
+                    strokeWidth={3.5}
+                    pointerEvents="none"
+                  />
                 )}
 
                 {/* Step / Junction badge on destination tile when reachable */}
@@ -950,18 +907,21 @@ export function BoardCanvas({
                   const destChoice = destinationChoiceMap[node.id];
                   const isFork = destChoice.stopReason === 'JUNCTION' && game.remainingSteps > destChoice.steps;
                   return (
-                    <g transform={isSchoolCampus ? 'translate(44, -56)' : `translate(${radius - 2}, ${-radius + 2})`}>
+                    <g
+                      transform={isSchoolCampus ? 'translate(52, -44)' : `translate(${rx - 2}, ${-ry + 2})`}
+                      pointerEvents="none"
+                    >
                       <circle
-                        r={12.5}
+                        r={14}
                         fill={isFork ? '#78350f' : '#111827'}
                         stroke={isFork ? '#fbbf24' : '#4ade80'}
-                        strokeWidth={2.4}
+                        strokeWidth={2.8}
                       />
                       <text
                         y={0.8}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={10.5}
+                        fontSize={12.5}
                         fontWeight={900}
                         fill={isFork ? '#fef08a' : '#86efac'}
                       >
@@ -986,7 +946,7 @@ export function BoardCanvas({
               const dy = dirNode.y - fromNode.y;
               const len = Math.hypot(dx, dy) || 1;
               const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-              const distFromOrigin = Math.min(Math.max(len * 0.48, 46), 68);
+              const distFromOrigin = Math.min(Math.max(len * 0.46, 56), 92);
               const ax = fromNode.x + (dx / len) * distFromOrigin;
               const ay = fromNode.y + (dy / len) * distFromOrigin;
               const isDirHovered = hoveredChoice?.directionNodeId === choice.directionNodeId;
@@ -1005,17 +965,17 @@ export function BoardCanvas({
                   }}
                 >
                   <circle
-                    r={isDirHovered ? 21 : 18}
+                    r={isDirHovered ? 24 : 20}
                     fill={isDirHovered ? '#4ade80' : '#facc15'}
                     stroke="#0f172a"
-                    strokeWidth={3.2}
+                    strokeWidth={3.6}
                     className={isDirHovered ? '' : 'animate-target-pulse'}
                   />
                   <polygon
-                    points="-6,-8 10,0 -6,8 -2.5,0"
+                    points="-7,-9 11,0 -7,9 -2.5,0"
                     fill="#0f172a"
                     stroke="#0f172a"
-                    strokeWidth={0.8}
+                    strokeWidth={1}
                     strokeLinejoin="round"
                   />
                 </g>
@@ -1024,7 +984,7 @@ export function BoardCanvas({
           </g>
         )}
 
-        {/* Player 3D-Styled Character Pawns (stable DOM order so CSS transform glides smoothly tile-by-tile!) */}
+        {/* Player 3D-Styled Character Pawns */}
         <g>
           {(() => {
             const layoutMap: Record<string, { px: number; py: number; scale: number }> = {};
@@ -1037,21 +997,21 @@ export function BoardCanvas({
                   node.type === 'START' || node.type === 'SCHOOL' || node.type === 'GRADUATION';
                 const spacing = isMultiSlot
                   ? total >= 5
-                    ? 23
-                    : 26
+                    ? 26
+                    : 30
                   : total >= 4
-                    ? 19
+                    ? 21
                     : total === 3
-                      ? 22
-                      : 25;
+                      ? 24
+                      : 28;
                 const rowY =
                   isMultiSlot && total >= 3
                     ? idx < Math.ceil(total / 2)
-                      ? -12
+                      ? -13
                       : 16
                     : node.type === 'SCHOOL'
-                      ? 4
-                      : 8;
+                      ? 5
+                      : 9;
                 const colIdx =
                   isMultiSlot && total >= 3
                     ? idx < Math.ceil(total / 2)
@@ -1069,7 +1029,7 @@ export function BoardCanvas({
                 layoutMap[player.id] = {
                   px: node.x + offsetX,
                   py: node.y + rowY,
-                  scale: total >= 4 ? 0.76 : total === 3 ? 0.84 : isCurrent ? 1.0 : 0.9,
+                  scale: total >= 4 ? 0.86 : total === 3 ? 0.94 : isCurrent ? 1.12 : 1.0,
                 };
               });
             }
@@ -1150,21 +1110,16 @@ export function BoardCanvas({
         {meteorTargetNodeId && BOARD_NODE_MAP[meteorTargetNodeId] && (() => {
           const t = BOARD_NODE_MAP[meteorTargetNodeId];
           return (
-            <g transform={`translate(${t.x}, ${t.y})`} pointerEvents="none">
-              {/* Expanding shockwave rings on impact */}
+            <g transform={`translate(${t.x}, ${t.y}) scale(1.22)`} pointerEvents="none">
               <g className="animate-comet-shockwave">
                 <circle r={42} fill="#fef08a" fillOpacity={0.28} stroke="#fb923c" strokeWidth={8} />
                 <circle r={28} fill="none" stroke="#ffffff" strokeWidth={4} />
               </g>
-
-              {/* Blazing comic comet streaking in from upper-right */}
               <g className="animate-meteor-drop">
-                {/* Wide outer fiery plume tail */}
                 <path
                   d="M 350 -350 Q 210 -265 110 -165 Q 50 -105 -20 -18 Q -32 8 -8 24 Q 18 32 34 12 Q 112 -52 178 -118 Q 268 -212 350 -350 Z"
                   fill="url(#cometOuterTailGrad)"
                 />
-                {/* Sweeping side flame wisps */}
                 <path
                   d="M 275 -290 Q 170 -205 90 -130 L 34 -42 Q 108 -102 185 -186 Q 235 -236 275 -290 Z"
                   fill="#fb923c"
@@ -1175,18 +1130,14 @@ export function BoardCanvas({
                   fill="#fde047"
                   fillOpacity={0.4}
                 />
-                {/* Mid bright golden-orange stream */}
                 <path
                   d="M 285 -285 Q 158 -195 72 -106 Q 28 -58 -10 -12 L 16 14 Q 62 -28 112 -76 Q 196 -160 285 -285 Z"
                   fill="url(#cometMidTailGrad)"
                 />
-                {/* Inner white-hot plasma streak */}
                 <path
                   d="M 215 -215 Q 112 -128 32 -42 L -4 -6 L 8 6 Q 44 -30 128 -112 Q 178 -164 215 -215 Z"
                   fill="url(#cometCoreTailGrad)"
                 />
-
-                {/* Trailing glowing embers & comet sparkles */}
                 <circle cx={92} cy={-122} r={7} fill="#fde047" opacity={0.95} />
                 <circle cx={142} cy={-114} r={5.5} fill="#fb923c" opacity={0.9} />
                 <circle cx={158} cy={-186} r={6} fill="#fef08a" opacity={0.85} />
@@ -1195,8 +1146,6 @@ export function BoardCanvas({
                 <circle cx={116} cy={-78} r={4} fill="#ffffff" opacity={0.95} />
                 <circle cx={268} cy={-246} r={3.5} fill="#fef08a" opacity={0.68} />
                 <circle cx={72} cy={-46} r={3.5} fill="#ffffff" opacity={0.95} />
-
-                {/* 4-point star sparkles inside the tail */}
                 <path
                   d="M 184 -156 L 187 -146 L 197 -143 L 187 -140 L 184 -130 L 181 -140 L 171 -143 L 181 -146 Z"
                   fill="#ffffff"
@@ -1207,17 +1156,11 @@ export function BoardCanvas({
                   fill="#fef08a"
                   opacity={0.92}
                 />
-
-                {/* Blazing head aura */}
                 <circle r={58} fill="url(#cometHeadGlow)" />
-
-                {/* Cartoon rock comet head with fiery rim */}
                 <circle r={27} fill="#ea580c" stroke="#1d2142" strokeWidth={4} />
                 <circle r={22} fill="#f97316" stroke="#fef08a" strokeWidth={3.5} />
-                {/* Glowing craters */}
                 <circle cx={8} cy={-8} r={5.5} fill="#c2410c" opacity={0.7} />
                 <circle cx={10} cy={9} r={4} fill="#c2410c" opacity={0.6} />
-                {/* Incandescent leading face */}
                 <circle cx={-5} cy={5} r={12.5} fill="#fef08a" />
                 <circle cx={-7} cy={7} r={7.5} fill="#ffffff" />
               </g>
@@ -1229,8 +1172,8 @@ export function BoardCanvas({
       {/* Flying Auto-Collect Crate Animation */}
       {flyingCrate && BOARD_NODE_MAP[flyingCrate.nodeId] && (() => {
         const n = BOARD_NODE_MAP[flyingCrate.nodeId];
-        const leftPct = ((n.x + 12) / 1024) * 100;
-        const topPct = ((n.y + 12) / 1024) * 100;
+        const leftPct = (n.x / BOARD_IMAGE_WIDTH) * 100;
+        const topPct = (n.y / BOARD_IMAGE_HEIGHT) * 100;
         return (
           <div
             key={flyingCrate.id}

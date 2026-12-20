@@ -48,6 +48,7 @@ import {
   flipNextCometCard,
   getDirectionalMoveChoices,
   getPreviousMoveNodeId,
+  getTurnDurationSeconds,
   getValidSkillTargets,
   handleTurnTimeout,
   matchDirectionalChoice,
@@ -56,7 +57,6 @@ import {
   resolvePendingSelection,
   resolveReaction,
   startTiebreakerRound,
-  TURN_DURATION_SECONDS,
   useZodiacSkill,
   useZodiacSkillWithTarget,
 } from './game/engine';
@@ -144,7 +144,7 @@ export default function App() {
   const [hoppingStepTick, setHoppingStepTick] = useState<number>(0);
   const [shakeBoard, setShakeBoard] = useState(false);
   const [notices, setNotices] = useState<FloatingNotice[]>([]);
-  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(TURN_DURATION_SECONDS);
+  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(60);
 
   const diceTimerRef = useRef<number | null>(null);
   const cometTimerRef = useRef<number | null>(null);
@@ -1031,10 +1031,11 @@ export default function App() {
     isRoomHost,
   ]);
 
-  // ==================== ĐỒNG HỒ ĐẾM NGƯỢC 60 GIÂY MỖI LƯỢT ====================
+  // ==================== ĐỒNG HỒ ĐẾM NGƯỢC MỖI LƯỢT (15/30/60s) ====================
   useEffect(() => {
+    const turnSecs = getTurnDurationSeconds(game);
     if (screen !== 'PLAYING' || !game) {
-      setTurnSecondsLeft(TURN_DURATION_SECONDS);
+      setTurnSecondsLeft(settings.turnDurationSeconds ?? 60);
       return;
     }
     if (game.phase === 'GAME_OVER' || game.phase === 'TIEBREAKER_INTRO') {
@@ -1044,9 +1045,9 @@ export default function App() {
     const deadline = game.turnDeadlineMs ?? null;
     if (!deadline) {
       // Khởi tạo hạn giờ cho ván cũ chưa có turnDeadlineMs
-      const newDeadline = Date.now() + TURN_DURATION_SECONDS * 1000;
+      const newDeadline = Date.now() + turnSecs * 1000;
       setGame((prev) => (prev && !prev.turnDeadlineMs ? { ...prev, turnDeadlineMs: newDeadline } : prev));
-      setTurnSecondsLeft(TURN_DURATION_SECONDS);
+      setTurnSecondsLeft(turnSecs);
       return;
     }
 
@@ -1091,7 +1092,7 @@ export default function App() {
         next.movePath.length > prevMovePathLen &&
         next.movePath[movedStartIdx] === fromNodeId
       ) {
-        pushNotice('Hết 60s! Tự động chọn hướng ngẫu nhiên.', 'GOLD');
+        pushNotice(`Hết ${turnSecs}s! Tự động chọn hướng ngẫu nhiên.`, 'GOLD');
         animatePawnPath(mover.id, next.movePath.slice(movedStartIdx), () => {
           triggerAutoCollectFX(next);
           triggerSkillRestoreFX(next);
@@ -1113,7 +1114,7 @@ export default function App() {
         return;
       }
 
-      pushNotice('Hết 60s! Chuyển lượt tiếp theo.', 'GOLD');
+      pushNotice(`Hết ${turnSecs}s! Chuyển lượt tiếp theo.`, 'GOLD');
       if (next.phase === 'GAME_OVER') soundFX.playVictory();
       commitGameState(next);
     };
@@ -1127,6 +1128,8 @@ export default function App() {
     game?.phase,
     game?.currentPlayerIndex,
     game?.pendingReaction,
+    game?.settings?.turnDurationSeconds,
+    settings.turnDurationSeconds,
     meteorTargetNodeId,
     showPause,
     isOnlineMode,

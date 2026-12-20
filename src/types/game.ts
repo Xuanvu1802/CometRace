@@ -387,11 +387,16 @@ export interface GameLogEntry {
   tone: 'INFO' | 'ACTION' | 'COMET' | 'STEAL' | 'SKILL' | 'WIN';
 }
 
+export type TotalCratesOption = 20 | 25 | 30;
+export type TurnDurationOption = 15 | 30 | 60;
+
 export interface GameSettings {
   soundEnabled: boolean;
   allowDuplicateZodiacs: boolean;
   showMoveHints: boolean;
   privacyGuard: boolean;
+  totalCrates?: TotalCratesOption;
+  turnDurationSeconds?: TurnDurationOption;
 }
 
 export interface GameState {

@@ -1,8 +1,8 @@
-import { ArrowLeft, BookMarked, Bot, Play, Shuffle, User, Users } from 'lucide-react';
+import { ArrowLeft, BookMarked, Bot, Clock, Package, Play, Shuffle, SlidersHorizontal, User, Users } from 'lucide-react';
 import { useState } from 'react';
 import { BOT_DEFAULT_NAMES, BOT_DIFFICULTY_META } from '../game/BotAI';
 import { PAWN_COLORS, ZODIAC_MAP, ZODIACS } from '../data/zodiacs';
-import { BotDifficulty, GameSettings, SetupPlayerDraft } from '../types/game';
+import { BotDifficulty, GameSettings, SetupPlayerDraft, TotalCratesOption, TurnDurationOption } from '../types/game';
 import { ZodiacAvatar } from './ZodiacAvatar';
 
 interface SetupScreenProps {
@@ -15,6 +15,8 @@ interface SetupScreenProps {
 
 const DEFAULT_NAMES = ['Minh An', 'Gia Huy', 'Bảo Trâm', 'Thảo Vy', 'Khánh Duy', 'Ngọc Mai'];
 const DIFFICULTIES: BotDifficulty[] = ['EASY', 'NORMAL', 'HARD'];
+const TOTAL_CRATE_OPTIONS: TotalCratesOption[] = [20, 25, 30];
+const TURN_DURATION_OPTIONS: TurnDurationOption[] = [15, 30, 60];
 
 function createDefaultDrafts(
   mode: 'BOT' | 'PASS_PLAY',
@@ -366,6 +368,76 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                 className="w-4 h-4 accent-amber-400 cursor-pointer"
               />
             </label>
+
+            {/* Cài đặt nâng cao */}
+            <div className="pt-3 border-t border-white/10 space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                Cài đặt nâng cao
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[11.5px] font-bold text-indigo-100 flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-orange-300" />
+                    Tổng số lượng thùng
+                  </span>
+                  <span className="text-[11px] font-mono-num font-bold text-orange-200">
+                    {settings.totalCrates ?? 30} thùng
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {TOTAL_CRATE_OPTIONS.map((count) => {
+                    const selected = (settings.totalCrates ?? 30) === count;
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, totalCrates: count })}
+                        className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
+                          selected
+                            ? 'bg-orange-400 text-slate-950 border-[#12152c]'
+                            : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                        }`}
+                      >
+                        {count}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[11.5px] font-bold text-indigo-100 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-sky-300" />
+                    Thời gian mỗi lượt
+                  </span>
+                  <span className="text-[11px] font-mono-num font-bold text-sky-200">
+                    {settings.turnDurationSeconds ?? 60} giây
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {TURN_DURATION_OPTIONS.map((sec) => {
+                    const selected = (settings.turnDurationSeconds ?? 60) === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, turnDurationSeconds: sec })}
+                        className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
+                          selected
+                            ? 'bg-sky-400 text-slate-950 border-[#12152c]'
+                            : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Danh sách người chơi & Bot */}
