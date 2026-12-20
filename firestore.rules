@@ -1,0 +1,258 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function roomPath(roomId) {
+      return /databases/$(database)/documents/rooms/$(roomId);
+    }
+
+    function memberPath(roomId, uid) {
+      return /databases/$(database)/documents/rooms/$(roomId)/members/$(uid);
+    }
+
+    function statePath(roomId) {
+      return /databases/$(database)/documents/rooms/$(roomId)/state/current;
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidRoom(data, roomId) {
+      return data.keys().hasAll([
+          'code', 'hostUid', 'hostName', 'status', 'maxPlayers',
+          'botCount', 'botDifficulty', 'allowDuplicateZodiacs',
+          'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'hostUid', 'hostName', 'status', 'maxPlayers',
+          'botCount', 'botDifficulty', 'allowDuplicateZodiacs',
+          'memberUids', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() == 6 && data.code.matches('^[A-Z0-9]{6}$')
+        && data.code == roomId
+        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32
+        && data.status in ['LOBBY', 'PLAYING', 'FINISHED']
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6
+        && data.botCount is int && data.botCount >= 0 && data.botCount <= 5
+        && data.botDifficulty in ['EASY', 'NORMAL', 'HARD']
+        && data.allowDuplicateZodiacs is bool
+        && data.memberUids is list
+        && data.memberUids.size() >= 1
+        && data.memberUids.size() <= 6
+        && data.memberUids.size() <= data.maxPlayers
+        && data.memberUids[0] is string
+        && data.memberUids[0] == data.hostUid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, memberUid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'zodiacId', 'pawnColor', 'ready', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'zodiacId', 'pawnColor', 'ready', 'joinedAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == memberUid && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && data.zodiacId is string && data.zodiacId.size() >= 1 && data.zodiacId.size() <= 24 && data.zodiacId.matches('^[a-z_]+$')
+        && data.pawnColor is string && data.pawnColor.size() == 7 && data.pawnColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.ready is bool
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatchState(data, roomId) {
+      return data.keys().hasAll([
+          'roomCode', 'version', 'phase', 'round',
+          'currentPlayerUid', 'activeResponderUid', 'lastActionBy', 'state', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode', 'version', 'phase', 'round',
+          'currentPlayerUid', 'activeResponderUid', 'lastActionBy', 'state', 'updatedAt'
+        ])
+        && data.roomCode is string && data.roomCode == roomId && data.roomCode.size() == 6 && data.roomCode.matches('^[A-Z0-9]{6}$')
+        && data.version is int && data.version >= 1 && data.version <= 100000
+        && data.phase is string && data.phase.size() >= 1 && data.phase.size() <= 32
+        && data.phase in ['DRAW', 'ROLL', 'MOVE', 'RESOLVE_TILE', 'ACTION', 'COMET_PHASE', 'TIEBREAKER_INTRO', 'GAME_OVER']
+        && data.round is int && data.round >= 1 && data.round <= 500
+        && data.currentPlayerUid is string && data.currentPlayerUid.size() <= 128
+        && data.activeResponderUid is string && data.activeResponderUid.size() <= 128
+        && data.lastActionBy is string && data.lastActionBy.size() >= 1 && data.lastActionBy.size() <= 128 && data.lastActionBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.state is map
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- /rooms/{roomId} ----------
+    // Guest-mode rooms (no login required, no PII stored).
+    // Exact 6-character room code lookup only; room listing/scraping is disabled.
+    match /rooms/{roomId} {
+      allow get: if isValidRoomCode(roomId);
+      allow list: if false;
+
+      allow create: if isValidRoomCode(roomId)
+        && isValidRoom(incoming(), roomId)
+        && incoming().status == 'LOBBY'
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == incoming().hostUid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(memberPath(roomId, incoming().hostUid));
+
+      allow update: if isValidRoomCode(roomId)
+        && isValidRoom(incoming(), roomId)
+        && existing().status != 'FINISHED'
+        && incoming().code == existing().code
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Lobby settings update while in LOBBY
+          (
+            existing().status == 'LOBBY'
+            && incoming().status == 'LOBBY'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'maxPlayers', 'botCount', 'botDifficulty', 'allowDuplicateZodiacs', 'updatedAt'
+            ])
+          )
+          // Action 2: Guest joins an open LOBBY atomically with member doc create
+          || (
+            existing().status == 'LOBBY'
+            && incoming().status == 'LOBBY'
+            && incoming().memberUids.size() == existing().memberUids.size() + 1
+            && incoming().memberUids.hasAll(existing().memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+            && existsAfter(memberPath(roomId, incoming().memberUids[incoming().memberUids.size() - 1]))
+          )
+          // Action 3: Guest leaves an open LOBBY atomically with member doc delete
+          || (
+            existing().status == 'LOBBY'
+            && incoming().status == 'LOBBY'
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+          )
+          // Action 4: Host starts game atomically with /state/current creation
+          || (
+            existing().status == 'LOBBY'
+            && incoming().status == 'PLAYING'
+            && (existing().memberUids.size() + existing().botCount) >= 2
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && existsAfter(statePath(roomId))
+          )
+          // Action 5: Host closes an open LOBBY
+          || (
+            existing().status == 'LOBBY'
+            && incoming().status == 'FINISHED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 6: Active room marked FINISHED when match reaches GAME_OVER
+          || (
+            existing().status == 'PLAYING'
+            && incoming().status == 'FINISHED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && getAfter(statePath(roomId)).data.phase == 'GAME_OVER'
+          )
+        );
+
+      allow delete: if false;
+
+      // ---------- /rooms/{roomId}/members/{memberUid} ----------
+      match /members/{memberUid} {
+        allow get: if isValidRoomCode(roomId)
+          && isValidId(memberUid)
+          && exists(roomPath(roomId));
+
+        allow list: if isValidRoomCode(roomId)
+          && exists(roomPath(roomId));
+
+        allow create: if isValidRoomCode(roomId)
+          && isValidId(memberUid)
+          && isValidMember(incoming(), memberUid)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(roomPath(roomId))
+          && getAfter(roomPath(roomId)).data.status == 'LOBBY'
+          && memberUid in getAfter(roomPath(roomId)).data.memberUids;
+
+        allow update: if isValidRoomCode(roomId)
+          && isValidId(memberUid)
+          && isValidMember(incoming(), memberUid)
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && exists(roomPath(roomId))
+          && get(roomPath(roomId)).data.status == 'LOBBY'
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'zodiacId', 'pawnColor', 'ready', 'updatedAt'
+          ]);
+
+        allow delete: if isValidRoomCode(roomId)
+          && isValidId(memberUid)
+          && exists(roomPath(roomId))
+          && get(roomPath(roomId)).data.status == 'LOBBY'
+          && memberUid != get(roomPath(roomId)).data.hostUid
+          && !(memberUid in getAfter(roomPath(roomId)).data.memberUids);
+      }
+
+      // ---------- /rooms/{roomId}/state/{stateId} ----------
+      match /state/{stateId} {
+        allow get: if isValidRoomCode(roomId)
+          && stateId == 'current'
+          && exists(roomPath(roomId));
+
+        allow list: if false;
+
+        allow create: if isValidRoomCode(roomId)
+          && stateId == 'current'
+          && isValidMatchState(incoming(), roomId)
+          && incoming().version == 1
+          && incoming().updatedAt == request.time
+          && existsAfter(roomPath(roomId))
+          && incoming().lastActionBy == getAfter(roomPath(roomId)).data.hostUid
+          && getAfter(roomPath(roomId)).data.status == 'PLAYING';
+
+        allow update: if isValidRoomCode(roomId)
+          && stateId == 'current'
+          && isValidMatchState(incoming(), roomId)
+          && existing().phase != 'GAME_OVER'
+          && incoming().roomCode == existing().roomCode
+          && incoming().version == existing().version + 1
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'version', 'phase', 'round', 'currentPlayerUid', 'activeResponderUid',
+            'lastActionBy', 'state', 'updatedAt'
+          ])
+          && exists(roomPath(roomId))
+          && incoming().lastActionBy in get(roomPath(roomId)).data.memberUids
+          && (
+            existing().activeResponderUid == incoming().lastActionBy
+            || (existing().activeResponderUid == '' && incoming().lastActionBy == get(roomPath(roomId)).data.hostUid)
+            || (existing().phase == 'TIEBREAKER_INTRO' && incoming().lastActionBy == get(roomPath(roomId)).data.hostUid)
+          );
+
+        allow delete: if false;
+      }
+    }
+  }
+}
