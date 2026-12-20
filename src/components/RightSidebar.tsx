@@ -2,7 +2,7 @@ import {
   Ban,
   Bot,
   Check,
-  CheckCircle2,
+  Clock,
   Copy,
   CreditCard,
   Dices,
@@ -36,12 +36,12 @@ interface RightSidebarProps {
   soundEnabled: boolean;
   localPlayerUid?: string | null;
   roomCode?: string | null;
+  turnSecondsLeft?: number;
   onToggleSound: () => void;
   onOpenPause: () => void;
   onOpenFullLogs: () => void;
   onDrawCard: () => void;
   onRollDice: () => void;
-  onStopMoving: () => void;
   onUseSkill: () => void;
   onFlipComet: () => void;
   onEndTurn: () => void;
@@ -98,12 +98,12 @@ export function RightSidebar({
   soundEnabled,
   localPlayerUid,
   roomCode,
+  turnSecondsLeft = 60,
   onToggleSound,
   onOpenPause,
   onOpenFullLogs,
   onDrawCard,
   onRollDice,
-  onStopMoving,
   onUseSkill,
   onFlipComet,
   onEndTurn,
@@ -135,7 +135,6 @@ export function RightSidebar({
   );
   const canDraw = game.phase === 'DRAW' && !currentPlayer.hasDrawnThisTurn && !isBlocked;
   const canRoll = (game.phase === 'ROLL' || game.shopBoomRollPending) && !isBlocked && !game.isDiceRolling;
-  const canMoveStop = game.phase === 'MOVE' && !isBlocked;
   const canComet = game.phase === 'COMET_PHASE' && !isBlocked;
   const canEndTurn = game.phase === 'ACTION' && !game.shopBoomRollPending && !isBlocked;
   const currentZodiac = ZODIAC_MAP[currentPlayer.zodiacId];
@@ -166,6 +165,21 @@ export function RightSidebar({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {game.phase !== 'GAME_OVER' && game.phase !== 'TIEBREAKER_INTRO' && (
+              <div
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg border font-mono-num font-extrabold text-[11px] xl:text-xs tabular-nums ${
+                  turnSecondsLeft <= 10
+                    ? 'bg-rose-500/25 border-rose-400 text-rose-200 animate-pulse'
+                    : turnSecondsLeft <= 15
+                      ? 'bg-amber-400/20 border-amber-300/80 text-amber-200'
+                      : 'bg-sky-500/15 border-sky-400/40 text-sky-100'
+                }`}
+                title="Thời gian còn lại của lượt"
+              >
+                <Clock className="w-3 h-3 shrink-0" />
+                {turnSecondsLeft}s
+              </div>
+            )}
             <button
               onClick={onToggleSound}
               className="comic-btn p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-100 border border-white/10 cursor-pointer"
@@ -537,16 +551,6 @@ export function RightSidebar({
                   : currentPlayer.skipNextTurn
                     ? 'Bỏ qua di chuyển (Dừng lượt)'
                     : 'Gieo xúc xắc'}
-            </button>
-          )}
-
-          {canMoveStop && (
-            <button
-              onClick={onStopMoving}
-              className="comic-btn comic-shadow-sm col-span-2 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs border-2 border-[#0d1022] cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              Dừng tại ô hiện tại
             </button>
           )}
 

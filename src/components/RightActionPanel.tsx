@@ -146,19 +146,9 @@ export function RightActionPanel({
         )}
 
         {game.phase === 'MOVE' && (
-          <>
-            <div className="text-xs text-amber-200 text-center bg-amber-400/10 rounded-lg px-2.5 py-2 border border-amber-300/30">
-              Nhấn trực tiếp vào các ô phát sáng trên bàn cờ để di chuyển!
-            </div>
-            <button
-              disabled={isBlockedByModal}
-              onClick={onStopMoving}
-              className="comic-btn comic-shadow-sm w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-slate-950 font-bold text-sm border-2 border-[#12152c] cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              Dừng tại ô hiện tại
-            </button>
-          </>
+          <div className="text-xs text-amber-200 text-center bg-amber-400/10 rounded-lg px-2.5 py-2 border border-amber-300/30">
+            Nhấn trực tiếp vào các ô phát sáng trên bàn cờ để đi hết {game.remainingSteps} bước!
+          </div>
         )}
 
         {canCollect && currentShop && !game.shopBoomRollPending && (

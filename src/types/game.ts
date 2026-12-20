@@ -411,6 +411,7 @@ export interface GameState {
   extraRollQueued: boolean;
   shopBoomRollPending: boolean;
   pendingCometFlips: number;
+  turnDeadlineMs?: number | null;
   isTiebreaker: boolean;
   tiebreakerShopId: string | null;
   winnerIds: string[];

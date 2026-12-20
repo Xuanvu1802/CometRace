@@ -1,6 +1,5 @@
 import {
   Bot,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Dices,
@@ -29,7 +28,6 @@ interface CardHandFanProps {
   localPlayerUid?: string | null;
   onDrawCard: () => void;
   onRollDice: () => void;
-  onStopMoving: () => void;
   onUseSkill: () => void;
   onFlipComet: () => void;
   onEndTurn: () => void;
@@ -115,7 +113,6 @@ export function CardHandFan({
   localPlayerUid,
   onDrawCard,
   onRollDice,
-  onStopMoving,
   onUseSkill,
   onFlipComet,
   onEndTurn,
@@ -158,7 +155,6 @@ export function CardHandFan({
 
   const canDraw = game.phase === 'DRAW' && !player.hasDrawnThisTurn && !isBlocked;
   const canRoll = (game.phase === 'ROLL' || game.shopBoomRollPending) && !isBlocked && !game.isDiceRolling;
-  const canMoveStop = game.phase === 'MOVE' && !isBlocked;
   const canComet = game.phase === 'COMET_PHASE' && !isBlocked;
   const canEndTurn = game.phase === 'ACTION' && !game.shopBoomRollPending && !isBlocked;
   const currentZodiac = ZODIAC_MAP[player.zodiacId];
@@ -344,15 +340,6 @@ export function CardHandFan({
                         : 'GIEO XX'}
                 </button>
               )}
-              {canMoveStop && (
-                <button
-                  onClick={onStopMoving}
-                  className="comic-btn comic-shadow-sm flex items-center justify-center gap-1 py-1 px-2 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-[11px] border-2 border-[#0d1022] cursor-pointer whitespace-nowrap"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  DỪNG ({game.remainingSteps})
-                </button>
-              )}
               {canComet && (
                 <button
                   onClick={onFlipComet}
@@ -371,7 +358,7 @@ export function CardHandFan({
                   HẾT LƯỢT
                 </button>
               )}
-              {!canDraw && !canRoll && !canMoveStop && !canComet && !canEndTurn && (
+              {!canDraw && !canRoll && !canComet && !canEndTurn && (
                 <div className="py-1 px-2 rounded-lg bg-white/5 text-[10px] font-semibold text-indigo-200/90 border border-white/10 truncate max-w-[140px]">
                   {isWaitingRemote
                     ? `Chờ ${activePlayer.name}…`
@@ -441,16 +428,6 @@ export function CardHandFan({
               </button>
             )}
 
-            {canMoveStop && (
-              <button
-                onClick={onStopMoving}
-                className="comic-btn comic-shadow-sm flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs border-2 border-[#0d1022] cursor-pointer whitespace-nowrap"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                DỪNG TẠI ĐÂY
-              </button>
-            )}
-
             {canComet && (
               <button
                 onClick={onFlipComet}
@@ -471,7 +448,7 @@ export function CardHandFan({
               </button>
             )}
 
-            {!canDraw && !canRoll && !canMoveStop && !canComet && !canEndTurn && (
+            {!canDraw && !canRoll && !canComet && !canEndTurn && (
               <div className="py-2 px-2 rounded-xl bg-white/5 text-center text-[11px] font-semibold text-indigo-200/85 border border-white/10 truncate">
                 {isWaitingRemote
                   ? `Chờ ${activePlayer.name}…`

@@ -1,5 +1,5 @@
 import {
-  CheckCircle2,
+  Clock,
   Dices,
   Flame,
   Hand,
@@ -49,13 +49,14 @@ import {
   getDirectionalMoveChoices,
   getPreviousMoveNodeId,
   getValidSkillTargets,
+  handleTurnTimeout,
   matchDirectionalChoice,
   movePlayerToNode,
   playEquipmentCardWithTarget,
   resolvePendingSelection,
   resolveReaction,
   startTiebreakerRound,
-  stopMovingEarly,
+  TURN_DURATION_SECONDS,
   useZodiacSkill,
   useZodiacSkillWithTarget,
   ValidCardDropTargets,
@@ -150,10 +151,14 @@ export default function App() {
   const [hoppingStepTick, setHoppingStepTick] = useState<number>(0);
   const [shakeBoard, setShakeBoard] = useState(false);
   const [notices, setNotices] = useState<FloatingNotice[]>([]);
+  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(TURN_DURATION_SECONDS);
 
   const diceTimerRef = useRef<number | null>(null);
   const cometTimerRef = useRef<number | null>(null);
+  const autoCometTimerRef = useRef<number | null>(null);
   const botTimerRef = useRef<number | null>(null);
+  const pausedAtRef = useRef<number | null>(null);
+  const timeoutFiredKeyRef = useRef<string | null>(null);
   const walkTimersRef = useRef<number[]>([]);
   const isWalkingRef = useRef<boolean>(false);
   const cardActionLockRef = useRef<boolean>(false);
@@ -214,6 +219,7 @@ export default function App() {
     return () => {
       if (diceTimerRef.current) window.clearTimeout(diceTimerRef.current);
       if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
+      if (autoCometTimerRef.current) window.clearTimeout(autoCometTimerRef.current);
       if (botTimerRef.current) window.clearTimeout(botTimerRef.current);
       walkTimersRef.current.forEach((t) => window.clearTimeout(t));
       walkTimersRef.current = [];
@@ -714,36 +720,6 @@ export default function App() {
     });
   };
 
-  const handleStopMoving = () => {
-    if (!game || isWalkingRef.current || !canActAsCurrent(game) || cardSession) return;
-    soundFX.playClick();
-    const currentP = game.players[game.currentPlayerIndex];
-    const mover = game.controlledMoverPlayerId
-      ? game.players.find((p) => p.id === game.controlledMoverPlayerId) ?? currentP
-      : currentP;
-    const prevMovePathLen = game.movePath.length;
-    const fromNodeId = mover.nodeId;
-    const next = stopMovingEarly(game);
-    const movedStartIdx = prevMovePathLen - 1;
-    if (
-      movedStartIdx >= 0 &&
-      next.movePath.length > prevMovePathLen &&
-      next.movePath[movedStartIdx] === fromNodeId
-    ) {
-      animatePawnPath(mover.id, next.movePath.slice(movedStartIdx), () => {
-        triggerAutoCollectFX(next);
-        triggerSkillRestoreFX(next);
-        if (next.phase === 'GAME_OVER') soundFX.playVictory();
-        commitGameState(next);
-      });
-      return;
-    }
-    triggerAutoCollectFX(next);
-    triggerSkillRestoreFX(next);
-    commitGameState(next);
-    if (next.phase === 'GAME_OVER') soundFX.playVictory();
-  };
-
   const handleUseSkill = () => {
     if (!game || isWalkingRef.current || !canActAsCurrent(game) || cardActionLockRef.current) return;
     if (cardSession) return;
@@ -952,7 +928,7 @@ export default function App() {
       cometTimerRef.current = window.setTimeout(() => {
         setMeteorTargetNodeId(null);
         commitGameState(next);
-      }, 720);
+      }, 960);
     } else {
       commitGameState(next);
     }
@@ -981,6 +957,201 @@ export default function App() {
     soundFX.playSkill();
     commitGameState(startTiebreakerRound(game));
   };
+
+  // ==================== TẠM DỪNG OFFLINE: ĐÓNG BĂNG ĐỒNG HỒ 60 GIÂY ====================
+  useEffect(() => {
+    if (isOnlineMode || screen !== 'PLAYING') {
+      pausedAtRef.current = null;
+      return;
+    }
+    if (showPause) {
+      if (pausedAtRef.current === null) {
+        pausedAtRef.current = Date.now();
+      }
+    } else if (pausedAtRef.current !== null) {
+      const pausedMs = Date.now() - pausedAtRef.current;
+      pausedAtRef.current = null;
+      setGame((prev) => {
+        if (!prev || !prev.turnDeadlineMs) return prev;
+        return { ...prev, turnDeadlineMs: prev.turnDeadlineMs + pausedMs };
+      });
+    }
+  }, [showPause, isOnlineMode, screen]);
+
+  // ==================== TỰ ĐỘNG RÚT THẺ SAO CHỔI KHI HẾT LƯỢT NGƯỜI CUỐI CÙNG ====================
+  useEffect(() => {
+    if (
+      screen !== 'PLAYING' ||
+      !game ||
+      game.phase !== 'COMET_PHASE' ||
+      game.pendingCometFlips <= 0 ||
+      game.activeCometReveal ||
+      game.pendingReaction ||
+      game.pendingSelection ||
+      meteorTargetNodeId ||
+      game.isDiceRolling ||
+      isWalkingRef.current
+    ) {
+      if (autoCometTimerRef.current) {
+        window.clearTimeout(autoCometTimerRef.current);
+        autoCometTimerRef.current = null;
+      }
+      return;
+    }
+    if (isOnlineMode && !isRoomHost) return;
+
+    autoCometTimerRef.current = window.setTimeout(() => {
+      autoCometTimerRef.current = null;
+      const latest = gameRef.current;
+      if (
+        !latest ||
+        latest.phase !== 'COMET_PHASE' ||
+        latest.pendingCometFlips <= 0 ||
+        latest.activeCometReveal ||
+        latest.pendingReaction ||
+        latest.pendingSelection
+      ) {
+        return;
+      }
+      soundFX.playCometStrike();
+      const next = flipNextCometCard(latest);
+      const targetNode = next.activeCometReveal?.nodeId ?? null;
+      pushNotice('Sao Chổi đang lao xuống!', 'RED');
+      if (targetNode) {
+        setMeteorTargetNodeId(targetNode);
+        triggerShake();
+        if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
+        cometTimerRef.current = window.setTimeout(() => {
+          setMeteorTargetNodeId(null);
+          commitGameState(next);
+        }, 960);
+      } else {
+        commitGameState(next);
+      }
+    }, 320);
+
+    return () => {
+      if (autoCometTimerRef.current) {
+        window.clearTimeout(autoCometTimerRef.current);
+        autoCometTimerRef.current = null;
+      }
+    };
+  }, [
+    screen,
+    game?.phase,
+    game?.pendingCometFlips,
+    game?.activeCometReveal,
+    game?.pendingReaction,
+    game?.pendingSelection,
+    game?.isDiceRolling,
+    meteorTargetNodeId,
+    isOnlineMode,
+    isRoomHost,
+  ]);
+
+  // ==================== ĐỒNG HỒ ĐẾM NGƯỢC 60 GIÂY MỖI LƯỢT ====================
+  useEffect(() => {
+    if (screen !== 'PLAYING' || !game) {
+      setTurnSecondsLeft(TURN_DURATION_SECONDS);
+      return;
+    }
+    if (game.phase === 'GAME_OVER' || game.phase === 'TIEBREAKER_INTRO') {
+      return;
+    }
+
+    const deadline = game.turnDeadlineMs ?? null;
+    if (!deadline) {
+      // Khởi tạo hạn giờ cho ván cũ chưa có turnDeadlineMs
+      const newDeadline = Date.now() + TURN_DURATION_SECONDS * 1000;
+      setGame((prev) => (prev && !prev.turnDeadlineMs ? { ...prev, turnDeadlineMs: newDeadline } : prev));
+      setTurnSecondsLeft(TURN_DURATION_SECONDS);
+      return;
+    }
+
+    const tick = () => {
+      if (!isOnlineMode && showPause) return;
+      const now = Date.now();
+      const remainingMs = Math.max(0, deadline - now);
+      setTurnSecondsLeft(Math.ceil(remainingMs / 1000));
+
+      if (remainingMs > 0) return;
+
+      const latest = gameRef.current;
+      if (!latest || latest.phase === 'GAME_OVER' || latest.phase === 'TIEBREAKER_INTRO') return;
+      if (isWalkingRef.current || latest.isDiceRolling || meteorTargetNodeId) return;
+
+      const timeoutKey = `${deadline}_${latest.phase}_${latest.currentPlayerIndex}_${latest.remainingSteps}`;
+      if (timeoutFiredKeyRef.current === timeoutKey) return;
+
+      const isDefenderTimeout = Boolean(latest.pendingReaction);
+      const shouldAct = isDefenderTimeout
+        ? canActAsDefender(latest) || (isOnlineMode && isRoomHost && now > deadline + 2000)
+        : canActAsCurrent(latest) || (isOnlineMode && isRoomHost && now > deadline + 2000);
+      if (!shouldAct) return;
+
+      timeoutFiredKeyRef.current = timeoutKey;
+      setCardSession(null);
+
+      const curP = latest.players[latest.currentPlayerIndex];
+      const mover = latest.controlledMoverPlayerId
+        ? latest.players.find((p) => p.id === latest.controlledMoverPlayerId) ?? curP
+        : curP;
+      const prevMovePathLen = latest.movePath.length;
+      const fromNodeId = mover.nodeId;
+
+      const next = handleTurnTimeout(latest);
+      if (next === latest) return;
+
+      const movedStartIdx = prevMovePathLen - 1;
+      if (
+        latest.phase === 'MOVE' &&
+        movedStartIdx >= 0 &&
+        next.movePath.length > prevMovePathLen &&
+        next.movePath[movedStartIdx] === fromNodeId
+      ) {
+        pushNotice('Hết 60s! Tự động chọn hướng ngẫu nhiên.', 'GOLD');
+        animatePawnPath(mover.id, next.movePath.slice(movedStartIdx), () => {
+          triggerAutoCollectFX(next);
+          triggerSkillRestoreFX(next);
+          if (
+            next.phase === 'ACTION' &&
+            !next.shopBoomRollPending &&
+            !next.pendingReaction &&
+            !next.pendingSelection &&
+            !next.activeCometReveal
+          ) {
+            const afterEnd = endPlayerTurn(next);
+            if (afterEnd.phase === 'GAME_OVER') soundFX.playVictory();
+            commitGameState(afterEnd);
+          } else {
+            if (next.phase === 'GAME_OVER') soundFX.playVictory();
+            commitGameState(next);
+          }
+        });
+        return;
+      }
+
+      pushNotice('Hết 60s! Chuyển lượt tiếp theo.', 'GOLD');
+      if (next.phase === 'GAME_OVER') soundFX.playVictory();
+      commitGameState(next);
+    };
+
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [
+    screen,
+    game?.turnDeadlineMs,
+    game?.phase,
+    game?.currentPlayerIndex,
+    game?.pendingReaction,
+    meteorTargetNodeId,
+    showPause,
+    isOnlineMode,
+    isRoomHost,
+    canActAsCurrent,
+    canActAsDefender,
+  ]);
 
   // ==================== BOT AI TURN RUNNER (delay 1.1–1.7s, Host-only online) ====================
   useEffect(() => {
@@ -1074,7 +1245,7 @@ export default function App() {
             cometTimerRef.current = window.setTimeout(() => {
               setMeteorTargetNodeId(null);
               commitGameState(next);
-            }, 720);
+            }, 960);
           } else {
             commitGameState(next);
           }
@@ -1157,10 +1328,6 @@ export default function App() {
           break;
         }
         case 'STOP_MOVING': {
-          const next = stopMovingEarly(latest);
-          triggerAutoCollectFX(next);
-          if (next.phase === 'GAME_OVER') soundFX.playVictory();
-          commitGameState(next);
           break;
         }
         case 'PLAY_CARD': {
@@ -1349,7 +1516,6 @@ export default function App() {
   const mobileCanDraw = game.phase === 'DRAW' && !mobileLocalPlayer.hasDrawnThisTurn && !mobileBlocked;
   const mobileCanRoll =
     (game.phase === 'ROLL' || game.shopBoomRollPending) && !mobileBlocked && !game.isDiceRolling;
-  const mobileCanMoveStop = game.phase === 'MOVE' && !mobileBlocked;
   const mobileCanComet = game.phase === 'COMET_PHASE' && !mobileBlocked;
   const mobileCanEndTurn = game.phase === 'ACTION' && !game.shopBoomRollPending && !mobileBlocked;
   const mobileCanSkill = !mobileBlocked && getValidSkillTargets(game).playable;
@@ -1363,7 +1529,21 @@ export default function App() {
             <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 font-mono-num font-extrabold text-amber-300 shrink-0 text-[10px]">
               V{game.round}
             </span>
-            <span className="font-display font-bold text-white truncate max-w-[96px]">
+            {game.phase !== 'GAME_OVER' && game.phase !== 'TIEBREAKER_INTRO' && (
+              <span
+                className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border font-mono-num font-extrabold shrink-0 text-[10px] tabular-nums ${
+                  turnSecondsLeft <= 10
+                    ? 'bg-rose-500/30 border-rose-400 text-rose-100 animate-pulse'
+                    : turnSecondsLeft <= 15
+                      ? 'bg-amber-400/25 border-amber-300 text-amber-200'
+                      : 'bg-sky-500/20 border-sky-400/45 text-sky-100'
+                }`}
+              >
+                <Clock className="w-2.5 h-2.5 shrink-0" />
+                {turnSecondsLeft}s
+              </span>
+            )}
+            <span className="font-display font-bold text-white truncate max-w-[78px]">
               {mobileActivePlayer.name}
             </span>
             <div className="flex items-center gap-1.5 text-[9.5px] font-bold tabular-nums shrink-0 text-indigo-100/90">
@@ -1452,9 +1632,24 @@ export default function App() {
           <aside className="lg:hidden h-full bg-[#151933]/96 border-l border-white/10 px-1.5 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pr-[max(0.375rem,env(safe-area-inset-right))] flex flex-col justify-between gap-1.5 overflow-y-auto slim-scroll z-30">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-1">
-                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 font-mono-num font-extrabold text-amber-300 text-[10px]">
-                  V{game.round}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 font-mono-num font-extrabold text-amber-300 text-[10px]">
+                    V{game.round}
+                  </span>
+                  {game.phase !== 'GAME_OVER' && game.phase !== 'TIEBREAKER_INTRO' && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded border font-mono-num font-extrabold text-[9.5px] tabular-nums ${
+                        turnSecondsLeft <= 10
+                          ? 'bg-rose-500/30 border-rose-400 text-rose-100 animate-pulse'
+                          : turnSecondsLeft <= 15
+                            ? 'bg-amber-400/25 border-amber-300 text-amber-200'
+                            : 'bg-sky-500/20 border-sky-400/45 text-sky-100'
+                      }`}
+                    >
+                      {turnSecondsLeft}s
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-0.5">
                   <button
                     onClick={() => handleUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
@@ -1542,15 +1737,6 @@ export default function App() {
                   {game.shopBoomRollPending ? 'NỔ SHOP' : 'GIEO XX'}
                 </button>
               )}
-              {mobileCanMoveStop && (
-                <button
-                  onClick={handleStopMoving}
-                  className="comic-btn w-full flex items-center justify-center gap-1 py-1.5 rounded-lg bg-sky-400 text-slate-950 font-extrabold text-[10.5px] border-2 border-[#0d1022] cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3 h-3" />
-                  DỪNG
-                </button>
-              )}
               {mobileCanComet && (
                 <button
                   onClick={handleFlipComet}
@@ -1597,6 +1783,7 @@ export default function App() {
             game={game}
             localPlayerUid={localPlayerUid}
             roomCode={onlineRoom?.code ?? null}
+            turnSecondsLeft={turnSecondsLeft}
             activeDragTargets={dragInfo?.targets ?? null}
             cardSession={cardSession}
             botStatusText={botStatusText}
@@ -1609,7 +1796,6 @@ export default function App() {
             onOpenFullLogs={() => setShowLogs(true)}
             onDrawCard={handleDrawCard}
             onRollDice={handleRollDice}
-            onStopMoving={handleStopMoving}
             onUseSkill={handleUseSkill}
             onFlipComet={handleFlipComet}
             onEndTurn={handleEndTurn}
@@ -1661,7 +1847,6 @@ export default function App() {
           onCloseDrawer={() => setLandscapeHandOpen(false)}
           onDrawCard={handleDrawCard}
           onRollDice={handleRollDice}
-          onStopMoving={handleStopMoving}
           onUseSkill={handleUseSkill}
           onFlipComet={handleFlipComet}
           onEndTurn={handleEndTurn}
@@ -1722,10 +1907,6 @@ export default function App() {
                 onRollDice={() => {
                   setShowMobilePanel(false);
                   handleRollDice();
-                }}
-                onStopMoving={() => {
-                  setShowMobilePanel(false);
-                  handleStopMoving();
                 }}
                 onUseSkill={() => {
                   setShowMobilePanel(false);

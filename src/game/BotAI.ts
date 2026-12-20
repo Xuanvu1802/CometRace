@@ -900,23 +900,6 @@ export function decideBotAction(state: GameState): BotDecision | null {
       .sort((a, b) => b.score - a.score);
 
     const best = scoredMoves[0].choice;
-    const bestScore = scoredMoves[0].score;
-    const curShop = getActiveShopAtNode(state, activePlayer.nodeId);
-    const movedAlready = state.movePath.length > 1;
-    // Nếu Bot đang đứng tại ngã rẽ có Shop còn hàng sau khi vừa bước tới thì ưu tiên dừng lấy thùng (trừ khi Tiebreaker nhắm shop khác)
-    if (
-      movedAlready &&
-      curShop &&
-      !curShop.destroyed &&
-      curShop.crates > 0 &&
-      (!state.isTiebreaker || state.tiebreakerShopId === curShop.id)
-    ) {
-      return { type: 'STOP_MOVING', reason: `${activePlayer.name} dừng tại ${curShop.name} để lấy thùng đồ!` };
-    }
-    const stayScore = evaluateMoveNode(state, activePlayer, activePlayer.nodeId, diff);
-    if (movedAlready && bestScore < -30 && stayScore > bestScore && !state.isTiebreaker) {
-      return { type: 'STOP_MOVING', reason: `${activePlayer.name} quyết định dừng lại tránh bẫy.` };
-    }
 
     const destNode = BOARD_NODE_MAP[best.destinationNodeId];
     const dirLabel =

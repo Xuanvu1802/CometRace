@@ -487,11 +487,30 @@ export function BoardCanvas({
             <stop offset="50%" stopColor="#1e2228" />
             <stop offset="100%" stopColor="#16191e" />
           </linearGradient>
-          <linearGradient id="cometTailGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#fde047" stopOpacity="0" />
-            <stop offset="60%" stopColor="#fb923c" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#ef4444" stopOpacity="1" />
+          <linearGradient id="cometOuterTailGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fb7185" stopOpacity="0" />
+            <stop offset="28%" stopColor="#ef4444" stopOpacity="0.32" />
+            <stop offset="62%" stopColor="#f97316" stopOpacity="0.82" />
+            <stop offset="88%" stopColor="#fde047" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
           </linearGradient>
+          <linearGradient id="cometMidTailGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fb923c" stopOpacity="0" />
+            <stop offset="40%" stopColor="#facc15" stopOpacity="0.58" />
+            <stop offset="82%" stopColor="#fef08a" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+          </linearGradient>
+          <linearGradient id="cometCoreTailGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#bae6fd" stopOpacity="0" />
+            <stop offset="48%" stopColor="#fef9c3" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+          </linearGradient>
+          <radialGradient id="cometHeadGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+            <stop offset="30%" stopColor="#fef08a" stopOpacity="0.95" />
+            <stop offset="62%" stopColor="#fb923c" stopOpacity="0.62" />
+            <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+          </radialGradient>
         </defs>
 
         {/* Rich lush green grass meadow */}
@@ -1127,15 +1146,80 @@ export function BoardCanvas({
           })()}
         </g>
 
-        {/* Comet Meteor Impact */}
+        {/* Comet Meteor Impact with Layered Glowing Tail */}
         {meteorTargetNodeId && BOARD_NODE_MAP[meteorTargetNodeId] && (() => {
           const t = BOARD_NODE_MAP[meteorTargetNodeId];
           return (
             <g transform={`translate(${t.x}, ${t.y})`} pointerEvents="none">
+              {/* Expanding shockwave rings on impact */}
+              <g className="animate-comet-shockwave">
+                <circle r={42} fill="#fef08a" fillOpacity={0.28} stroke="#fb923c" strokeWidth={8} />
+                <circle r={28} fill="none" stroke="#ffffff" strokeWidth={4} />
+              </g>
+
+              {/* Blazing comic comet streaking in from upper-right */}
               <g className="animate-meteor-drop">
-                <path d="M 190 -190 L 18 -18 L -18 18 Z" fill="url(#cometTailGrad)" />
-                <circle r={28} fill="#f97316" stroke="#fef08a" strokeWidth={5} />
-                <circle r={14} fill="#fef08a" />
+                {/* Wide outer fiery plume tail */}
+                <path
+                  d="M 350 -350 Q 210 -265 110 -165 Q 50 -105 -20 -18 Q -32 8 -8 24 Q 18 32 34 12 Q 112 -52 178 -118 Q 268 -212 350 -350 Z"
+                  fill="url(#cometOuterTailGrad)"
+                />
+                {/* Sweeping side flame wisps */}
+                <path
+                  d="M 275 -290 Q 170 -205 90 -130 L 34 -42 Q 108 -102 185 -186 Q 235 -236 275 -290 Z"
+                  fill="#fb923c"
+                  fillOpacity={0.48}
+                />
+                <path
+                  d="M 290 -240 Q 202 -170 112 -74 L 46 -22 Q 130 -88 212 -162 Q 258 -204 290 -240 Z"
+                  fill="#fde047"
+                  fillOpacity={0.4}
+                />
+                {/* Mid bright golden-orange stream */}
+                <path
+                  d="M 285 -285 Q 158 -195 72 -106 Q 28 -58 -10 -12 L 16 14 Q 62 -28 112 -76 Q 196 -160 285 -285 Z"
+                  fill="url(#cometMidTailGrad)"
+                />
+                {/* Inner white-hot plasma streak */}
+                <path
+                  d="M 215 -215 Q 112 -128 32 -42 L -4 -6 L 8 6 Q 44 -30 128 -112 Q 178 -164 215 -215 Z"
+                  fill="url(#cometCoreTailGrad)"
+                />
+
+                {/* Trailing glowing embers & comet sparkles */}
+                <circle cx={92} cy={-122} r={7} fill="#fde047" opacity={0.95} />
+                <circle cx={142} cy={-114} r={5.5} fill="#fb923c" opacity={0.9} />
+                <circle cx={158} cy={-186} r={6} fill="#fef08a" opacity={0.85} />
+                <circle cx={206} cy={-194} r={4.5} fill="#fde047" opacity={0.8} />
+                <circle cx={232} cy={-262} r={5} fill="#fb7185" opacity={0.72} />
+                <circle cx={116} cy={-78} r={4} fill="#ffffff" opacity={0.95} />
+                <circle cx={268} cy={-246} r={3.5} fill="#fef08a" opacity={0.68} />
+                <circle cx={72} cy={-46} r={3.5} fill="#ffffff" opacity={0.95} />
+
+                {/* 4-point star sparkles inside the tail */}
+                <path
+                  d="M 184 -156 L 187 -146 L 197 -143 L 187 -140 L 184 -130 L 181 -140 L 171 -143 L 181 -146 Z"
+                  fill="#ffffff"
+                  opacity={0.95}
+                />
+                <path
+                  d="M 122 -148 L 124 -141 L 131 -139 L 124 -137 L 122 -130 L 120 -137 L 113 -139 L 120 -141 Z"
+                  fill="#fef08a"
+                  opacity={0.92}
+                />
+
+                {/* Blazing head aura */}
+                <circle r={58} fill="url(#cometHeadGlow)" />
+
+                {/* Cartoon rock comet head with fiery rim */}
+                <circle r={27} fill="#ea580c" stroke="#1d2142" strokeWidth={4} />
+                <circle r={22} fill="#f97316" stroke="#fef08a" strokeWidth={3.5} />
+                {/* Glowing craters */}
+                <circle cx={8} cy={-8} r={5.5} fill="#c2410c" opacity={0.7} />
+                <circle cx={10} cy={9} r={4} fill="#c2410c" opacity={0.6} />
+                {/* Incandescent leading face */}
+                <circle cx={-5} cy={5} r={12.5} fill="#fef08a" />
+                <circle cx={-7} cy={7} r={7.5} fill="#ffffff" />
               </g>
             </g>
           );

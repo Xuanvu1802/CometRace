@@ -20,6 +20,11 @@ import {
 
 export const MAX_HAND_SIZE = 6;
 export const STARTING_HAND_SIZE = 3;
+export const TURN_DURATION_SECONDS = 60;
+
+function nextTurnDeadline(): number {
+  return Date.now() + TURN_DURATION_SECONDS * 1000;
+}
 
 function nowTime(): string {
   const d = new Date();
@@ -149,6 +154,7 @@ export function createInitialGameState(
     extraRollQueued: false,
     shopBoomRollPending: false,
     pendingCometFlips: 0,
+    turnDeadlineMs: nextTurnDeadline(),
     isTiebreaker: false,
     tiebreakerShopId: null,
     winnerIds: [],
@@ -3292,6 +3298,7 @@ export function flipNextCometCard(prevState: GameState): GameState {
     wasProtectedByCard,
     remainingQueueCount: state.pendingCometFlips,
   };
+  state.turnDeadlineMs = nextTurnDeadline();
 
   return state;
 }
@@ -3328,6 +3335,7 @@ export function dismissCometReveal(prevState: GameState): GameState {
         return advanceToNextPlayer(afterEndCheck, true);
       }
       afterEndCheck.phase = 'ACTION';
+      afterEndCheck.turnDeadlineMs = nextTurnDeadline();
       return afterEndCheck;
     }
   }
@@ -3384,6 +3392,7 @@ function advanceToNextPlayer(state: GameState, incrementRound: boolean): GameSta
   state.revealedTopCard = null;
   state.lastAutoCollect = null;
   state.lastSkillRestore = null;
+  state.turnDeadlineMs = nextTurnDeadline();
 
   state.logs = [
     makeLog(state.round, `Đến lượt của ${nextPlayer.name}!`, 'INFO'),
@@ -3416,10 +3425,11 @@ export function endPlayerTurn(prevState: GameState): GameState {
     if (aliveShops.length > 0) {
       endCheck.phase = 'COMET_PHASE';
       endCheck.pendingCometFlips = 1;
+      endCheck.turnDeadlineMs = nextTurnDeadline();
       endCheck.logs = [
         makeLog(
           endCheck.round,
-          `Kết thúc vòng ${endCheck.round}! ${endCheck.players[endCheck.cometHolderIndex].name} hãy lật 1 lá bài Sao Chổi!`,
+          `Kết thúc vòng ${endCheck.round}! Tự động rút 1 lá bài Sao Chổi!`,
           'COMET'
         ),
         ...endCheck.logs,
@@ -3429,6 +3439,120 @@ export function endPlayerTurn(prevState: GameState): GameState {
   }
 
   return advanceToNextPlayer(endCheck, false);
+}
+
+/**
+ * Xử lý khi hết thời gian 60 giây của lượt hiện tại:
+ * - Nếu đang ở pha MOVE (đã gieo xúc xắc): tự động chọn hướng ngẫu nhiên cho tới khi đi hết số bước.
+ * - Nếu đang chờ xác nhận Sao Chổi / phản ứng / chọn mục tiêu: tự động đóng hoặc bỏ qua an toàn.
+ * - Các pha còn lại (DRAW / ROLL / ACTION): tự động chuyển sang lượt người chơi tiếp theo.
+ */
+export function handleTurnTimeout(prevState: GameState): GameState {
+  let state = cloneState(prevState);
+  if (state.phase === 'GAME_OVER' || state.phase === 'TIEBREAKER_INTRO') {
+    return state;
+  }
+
+  // 1. Đang mở thẻ Sao Chổi → tự động đóng
+  if (state.activeCometReveal) {
+    return dismissCometReveal(state);
+  }
+
+  // 2. Đang chờ phản ứng phòng thủ → bỏ qua phản ứng (mất thùng / tiếp tục)
+  if (state.pendingReaction) {
+    const resolved = resolveReaction(state, null);
+    resolved.turnDeadlineMs = nextTurnDeadline();
+    return resolved;
+  }
+
+  // 3. Đang chờ chọn mục tiêu / bỏ bài dư
+  if (state.pendingSelection) {
+    const cur = state.players[state.currentPlayerIndex];
+    if (state.pendingSelection.kind === 'DISCARD_EXCESS') {
+      while (cur.hand.length > MAX_HAND_SIZE) {
+        const randIdx = Math.floor(Math.random() * cur.hand.length);
+        const [removed] = cur.hand.splice(randIdx, 1);
+        if (removed) state.equipmentDiscard.push(removed);
+      }
+      state.pendingSelection = null;
+      state.logs = [
+        makeLog(state.round, `Hết 60 giây! Tự động bỏ bớt thẻ dư của ${cur.name}.`, 'INFO'),
+        ...state.logs,
+      ].slice(0, 60);
+    } else {
+      state.pendingSelection = null;
+      state.logs = [
+        makeLog(state.round, `Hết 60 giây! Tự động bỏ qua thao tác chọn mục tiêu của ${cur.name}.`, 'INFO'),
+        ...state.logs,
+      ].slice(0, 60);
+    }
+    state.turnDeadlineMs = nextTurnDeadline();
+  }
+
+  // 4. Đang chờ gieo xúc xắc Nổ Shop → tự động gieo ngẫu nhiên
+  if (state.shopBoomRollPending) {
+    const randRoll = Math.floor(Math.random() * 6) + 1;
+    state = applyDiceRoll(state, randRoll);
+    state.logs = [
+      makeLog(state.round, `Hết 60 giây! Tự động gieo NỔ SHOP được ${randRoll} điểm.`, 'COMET'),
+      ...state.logs,
+    ].slice(0, 60);
+    return state;
+  }
+
+  // 5. Đang di chuyển sau khi gieo xúc xắc → bắt buộc chọn hướng ngẫu nhiên để đi hết số bước
+  if (state.phase === 'MOVE' && state.remainingSteps > 0) {
+    const current = state.players[state.currentPlayerIndex];
+    const startMover = state.controlledMoverPlayerId
+      ? state.players.find((p) => p.id === state.controlledMoverPlayerId) ?? current
+      : current;
+    let movedAny = false;
+    let safety = 0;
+    while (state.phase === 'MOVE' && state.remainingSteps > 0 && safety < 20) {
+      safety += 1;
+      const curP = state.players[state.currentPlayerIndex];
+      const mover = state.controlledMoverPlayerId
+        ? state.players.find((p) => p.id === state.controlledMoverPlayerId) ?? curP
+        : curP;
+      const prevNodeId = getPreviousMoveNodeId(state);
+      const choices = getDirectionalMoveChoices(mover.nodeId, state.remainingSteps, prevNodeId);
+      if (choices.length === 0) break;
+      const pick = choices[Math.floor(Math.random() * choices.length)];
+      const nextState = movePlayerToNode(state, pick.destinationNodeId);
+      if (nextState === state) break;
+      state = nextState;
+      movedAny = true;
+    }
+
+    if (movedAny) {
+      state.logs = [
+        makeLog(
+          state.round,
+          `Hết 60 giây! Tự động chọn hướng ngẫu nhiên cho ${startMover.name} để đi hết bước.`,
+          'INFO'
+        ),
+        ...state.logs,
+      ].slice(0, 60);
+      if (state.phase === 'MOVE') {
+        state.remainingSteps = 0;
+        state.phase = 'ACTION';
+      }
+      state.turnDeadlineMs = nextTurnDeadline();
+      return state;
+    }
+  }
+
+  // 6. Các pha khác (DRAW / ROLL / ACTION / COMET_PHASE)
+  if (state.phase === 'COMET_PHASE') {
+    return flipNextCometCard(state);
+  }
+
+  const cur = state.players[state.currentPlayerIndex];
+  state.logs = [
+    makeLog(state.round, `Hết 60 giây! Tự động chuyển lượt của ${cur?.name ?? 'người chơi'}.`, 'INFO'),
+    ...state.logs,
+  ].slice(0, 60);
+  return endPlayerTurn(state);
 }
 
 /**
