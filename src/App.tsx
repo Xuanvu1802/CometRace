@@ -59,7 +59,6 @@ import {
   TURN_DURATION_SECONDS,
   useZodiacSkill,
   useZodiacSkillWithTarget,
-  ValidCardDropTargets,
 } from './game/engine';
 import {
   getOrCreateGuestIdentity,
@@ -136,12 +135,6 @@ export default function App() {
 
   const [cardSession, setCardSession] = useState<CardPlaySession | null>(null);
   const [botStatusText, setBotStatusText] = useState<string | null>(null);
-
-  const [dragInfo, setDragInfo] = useState<{
-    card: EquipmentCardDef;
-    targets: ValidCardDropTargets;
-  } | null>(null);
-  const [hoveredDropId, setHoveredDropId] = useState<string | null>(null);
 
   const [meteorTargetNodeId, setMeteorTargetNodeId] = useState<string | null>(null);
   const [flyingCrate, setFlyingCrate] = useState<AutoCollectEvent | null>(null);
@@ -368,17 +361,6 @@ export default function App() {
         }, delayMs);
         walkTimersRef.current.push(timer);
       });
-    },
-    []
-  );
-
-  const handleDragStateChange = useCallback(
-    (
-      nextDrag: { card: EquipmentCardDef; targets: ValidCardDropTargets } | null,
-      nextHoverId: string | null
-    ) => {
-      setDragInfo(nextDrag);
-      setHoveredDropId(nextHoverId);
     },
     []
   );
@@ -937,7 +919,7 @@ export default function App() {
   const handleDismissComet = () => {
     if (!game) return;
     const curIsBot = game.players[game.currentPlayerIndex]?.isBot;
-    if (!canActAsCurrent(game) && !(isOnlineMode && curIsBot && isRoomHost)) return;
+    if (!canActAsCurrent(game) && !(curIsBot && (!isOnlineMode || isRoomHost))) return;
     const next = dismissCometReveal(game);
     commitGameState(next);
     if (next.phase === 'GAME_OVER') soundFX.playVictory();
@@ -1612,12 +1594,12 @@ export default function App() {
         <main className="w-full h-full min-h-0 min-w-0 p-0 sm:p-1.5 lg:p-2 flex items-center justify-center overflow-hidden [container-type:size]">
           <BoardCanvas
             game={game}
-            activeDragTargets={dragInfo?.targets ?? null}
+            activeDragTargets={null}
             cardSession={cardSession}
             pawnDisplayNodes={pawnDisplayNodes}
             hoppingPlayerId={hoppingPlayerId}
             hoppingStepTick={hoppingStepTick}
-            hoveredDropId={hoveredDropId}
+            hoveredDropId={null}
             meteorTargetNodeId={meteorTargetNodeId}
             flyingCrate={flyingCrate}
             shakeBoard={shakeBoard}
@@ -1784,10 +1766,10 @@ export default function App() {
             localPlayerUid={localPlayerUid}
             roomCode={onlineRoom?.code ?? null}
             turnSecondsLeft={turnSecondsLeft}
-            activeDragTargets={dragInfo?.targets ?? null}
+            activeDragTargets={null}
             cardSession={cardSession}
             botStatusText={botStatusText}
-            hoveredDropId={hoveredDropId}
+            hoveredDropId={null}
             soundEnabled={settings.soundEnabled}
             onToggleSound={() =>
               handleUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })
@@ -1852,7 +1834,6 @@ export default function App() {
           onEndTurn={handleEndTurn}
           onCardPlayWithTarget={handleCardPlayWithTarget}
           onStartCardSelection={handleStartCardSelection}
-          onDragStateChange={handleDragStateChange}
         />
       )}
 
@@ -1884,10 +1865,11 @@ export default function App() {
                 game={game}
                 localPlayerUid={localPlayerUid}
                 roomCode={onlineRoom?.code ?? null}
-                activeDragTargets={dragInfo?.targets ?? null}
+                turnSecondsLeft={turnSecondsLeft}
+                activeDragTargets={null}
                 cardSession={cardSession}
                 botStatusText={botStatusText}
-                hoveredDropId={hoveredDropId}
+                hoveredDropId={null}
                 soundEnabled={settings.soundEnabled}
                 onToggleSound={() =>
                   handleUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })

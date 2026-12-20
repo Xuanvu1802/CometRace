@@ -9,13 +9,13 @@ import {
   StepForward,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CARD_CATEGORY_META } from '../data/equipmentCards';
 import { ZODIAC_MAP } from '../data/zodiacs';
 import { BOT_DIFFICULTY_META } from '../game/BotAI';
 import { isTargetedCard } from '../game/cardTargeting';
-import { getValidDropTargets, ValidCardDropTargets } from '../game/engine';
+import { getValidDropTargets } from '../game/engine';
 import { CardPlaySession, EquipmentCardDef, GameState } from '../types/game';
 import { CardArtwork } from './CardArtwork';
 import { SkillCard } from './SkillCard';
@@ -33,76 +33,9 @@ interface CardHandFanProps {
   onEndTurn: () => void;
   onCardPlayWithTarget: (card: EquipmentCardDef, targetId?: string) => void;
   onStartCardSelection?: (card: EquipmentCardDef, initialTargetId?: string) => void;
-  onDragStateChange: (
-    dragInfo: { card: EquipmentCardDef; targets: ValidCardDropTargets } | null,
-    hoveredDropId: string | null
-  ) => void;
   /** Render as a floating bottom overlay drawer (used on short landscape phones) */
   isOverlayDrawer?: boolean;
   onCloseDrawer?: () => void;
-}
-
-interface ActiveDrag {
-  card: EquipmentCardDef;
-  targets: ValidCardDropTargets;
-  startX: number;
-  startY: number;
-  curX: number;
-  curY: number;
-  moved: boolean;
-}
-
-const TARGET_HINT_TEXT: Record<ValidCardDropTargets['category'], string> = {
-  SELF: 'Thả lên bàn cờ hoặc nhân vật của bạn',
-  OPPONENT: 'Thả vào đối thủ bên phải hoặc quân cờ',
-  SHOP: 'Thả vào 1 Shop phát sáng trên bàn cờ',
-  BUS_STOP: 'Thả vào 1 Trạm xe buýt trên bàn cờ',
-};
-
-function detectDropTargetAt(
-  x: number,
-  y: number,
-  targets: ValidCardDropTargets
-): { id: string; kind: 'SELF' | 'PLAYER' | 'SHOP' | 'NODE' } | null {
-  const els = document.elementsFromPoint(x, y);
-  for (const el of els) {
-    // 1. Check Player chip / pawn target
-    const playerEl = el.closest('[data-drop-player-id]') as HTMLElement | null;
-    if (playerEl) {
-      const pid = playerEl.getAttribute('data-drop-player-id');
-      const isSelf = playerEl.getAttribute('data-drop-is-self') === 'true';
-      if (isSelf && targets.canDropSelf) {
-        return { id: 'self', kind: 'SELF' };
-      }
-      if (pid && targets.playerIds.includes(pid)) {
-        return { id: pid, kind: 'PLAYER' };
-      }
-    }
-
-    // 2. Check Shop node on board
-    const shopEl = el.closest('[data-drop-shop-id]') as HTMLElement | null;
-    if (shopEl) {
-      const sid = shopEl.getAttribute('data-drop-shop-id');
-      if (sid && targets.shopIds.includes(sid)) {
-        return { id: sid, kind: 'SHOP' };
-      }
-    }
-
-    // 3. Check Bus Stop node on board
-    const nodeEl = el.closest('[data-drop-node-id]') as HTMLElement | null;
-    if (nodeEl) {
-      const nid = nodeEl.getAttribute('data-drop-node-id');
-      if (nid && targets.nodeIds.includes(nid)) {
-        return { id: nid, kind: 'NODE' };
-      }
-    }
-
-    // 4. Check generic Play Zone (center board area) for SELF cards
-    if (targets.canDropSelf && el.closest('[data-drop-self-zone="true"]')) {
-      return { id: 'self', kind: 'SELF' };
-    }
-  }
-  return null;
 }
 
 export function CardHandFan({
@@ -118,7 +51,6 @@ export function CardHandFan({
   onEndTurn,
   onCardPlayWithTarget,
   onStartCardSelection,
-  onDragStateChange,
   isOverlayDrawer = false,
   onCloseDrawer,
 }: CardHandFanProps) {
@@ -138,11 +70,6 @@ export function CardHandFan({
   );
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mobileCardsOpen, setMobileCardsOpen] = useState(true);
-  const [drag, setDrag] = useState<ActiveDrag | null>(null);
-  const [hoveredDrop, setHoveredDrop] = useState<{ id: string; kind: string } | null>(null);
-  const dockRef = useRef<HTMLElement | null>(null);
-  const dragRef = useRef<ActiveDrag | null>(null);
-  dragRef.current = drag;
 
   const isBlocked = Boolean(
     !isMyTurn ||
@@ -164,132 +91,23 @@ export function CardHandFan({
     (currentZodiac.skillTiming === 'ANYTIME' || game.phase !== 'COMET_PHASE') &&
     !isBlocked;
 
-  const clearDrag = useCallback(() => {
-    setDrag(null);
-    setHoveredDrop(null);
-    onDragStateChange(null, null);
-  }, [onDragStateChange]);
-
-  // Global pointer move/up/cancel so cards can NEVER get stuck!
-  useEffect(() => {
-    if (!drag) return;
-
-    const handleMove = (e: PointerEvent) => {
-      const cur = dragRef.current;
-      if (!cur) return;
-      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
-      const moved = cur.moved || dist > 10;
-      const nextDrag: ActiveDrag = {
-        ...cur,
-        curX: e.clientX,
-        curY: e.clientY,
-        moved,
-      };
-      setDrag(nextDrag);
-
-      const hit = moved ? detectDropTargetAt(e.clientX, e.clientY, cur.targets) : null;
-      setHoveredDrop(hit);
-      const hoverKey = hit
-        ? hit.kind === 'SELF'
-          ? 'self'
-          : `${hit.kind.toLowerCase()}:${hit.id}`
-        : null;
-      onDragStateChange({ card: cur.card, targets: cur.targets }, hoverKey);
-    };
-
-    const handleUp = (e: PointerEvent) => {
-      const cur = dragRef.current;
-      if (!cur) return;
-      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
-
-      if (dist <= 10) {
-        // Click / Tap nhanh → nếu là thẻ chọn mục tiêu thì mở giao diện chọn, nếu không thì dùng ngay
-        clearDrag();
-        if (isTargetedCard(cur.targets) && onStartCardSelection) {
-          onStartCardSelection(cur.card);
-        } else {
-          onCardPlayWithTarget(cur.card);
-        }
-        return;
-      }
-
-      const hit = detectDropTargetAt(e.clientX, e.clientY, cur.targets);
-      const dockTop = dockRef.current?.getBoundingClientRect().top ?? window.innerHeight - 140;
-      const draggedOutOfHand = e.clientY < dockTop - 8;
-      clearDrag();
-
-      // Trường hợp A & B: Thẻ cần chọn mục tiêu → mở giao diện chọn/xác nhận (KHÔNG trừ thẻ trước khi xác nhận!)
-      if (isTargetedCard(cur.targets) && onStartCardSelection) {
-        if (hit && hit.kind !== 'SELF') {
-          onStartCardSelection(cur.card, hit.id);
-        } else if (draggedOutOfHand) {
-          onStartCardSelection(cur.card);
-        }
-        return;
-      }
-
-      // Trường hợp C: Thẻ không cần chọn mục tiêu → dùng ngay khi thả vào vùng hợp lệ
-      if (hit) {
-        if (hit.kind === 'SELF') {
-          onCardPlayWithTarget(cur.card);
-        } else {
-          onCardPlayWithTarget(cur.card, hit.id);
-        }
-      }
-      // Nếu thả ra ngoài vùng hợp lệ → thẻ tự quay về vị trí cũ!
-    };
-
-    const handleCancel = () => clearDrag();
-
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleCancel);
-    window.addEventListener('blur', handleCancel);
-
-    return () => {
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleCancel);
-      window.removeEventListener('blur', handleCancel);
-    };
-  }, [drag !== null, clearDrag, onCardPlayWithTarget, onStartCardSelection, onDragStateChange]);
-
-  const handleCardPointerDown = (e: React.PointerEvent, card: EquipmentCardDef) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const handleCardClick = (card: EquipmentCardDef) => {
     if (!isMyTurn || isSelectingCard) return;
     const targets = getValidDropTargets(game, card);
     if (!targets.playable) return;
-    e.preventDefault();
-    const initial: ActiveDrag = {
-      card,
-      targets,
-      startX: e.clientX,
-      startY: e.clientY,
-      curX: e.clientX,
-      curY: e.clientY,
-      moved: false,
-    };
-    setDrag(initial);
-    onDragStateChange({ card, targets }, null);
+    if (isTargetedCard(targets) && onStartCardSelection) {
+      onStartCardSelection(card);
+    } else {
+      onCardPlayWithTarget(card);
+    }
   };
 
   const count = player.hand.length;
   const maxArc = count <= 1 ? 0 : Math.min(14, (count - 1) * 3.2);
 
-  // Curved SVG arrow when dragging a targeted card
-  const isAimingCard = drag && drag.moved;
-  const startX = drag?.startX ?? 0;
-  const startY = drag?.startY ?? 0;
-  const curX = drag?.curX ?? 0;
-  const curY = drag?.curY ?? 0;
-  const midX = (startX + curX) / 2;
-  const midY = Math.min(startY, curY) - 85;
-  const isOverValidDrop = Boolean(hoveredDrop);
-
   return (
     <>
       <section
-        ref={dockRef}
         className={
           isOverlayDrawer
             ? 'fixed inset-x-0 bottom-0 z-40 bg-[#0f1328]/97 backdrop-blur-sm border-t-2 border-amber-300/60 shadow-2xl h-[124px] px-2.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center overflow-visible animate-pop-in'
@@ -516,9 +334,8 @@ export function CardHandFan({
                     const targets = isMyTurn
                       ? getValidDropTargets(game, card)
                       : { playable: false, category: 'SELF' as const, playerIds: [], shopIds: [], nodeIds: [], canDropSelf: false };
-                    const isHovered = hoveredId === card.id && !drag && !isSelectingCard;
+                    const isHovered = hoveredId === card.id && !isSelectingCard;
                     const isActiveSessionCard = cardSession?.cardId === card.id;
-                    const isBeingDragged = drag?.card.id === card.id && drag.moved;
                     const norm = count === 1 ? 0 : (idx / (count - 1)) * 2 - 1;
                     const angle = isHovered || isActiveSessionCard ? 0 : norm * Math.min(5, maxArc * 0.4);
                     const arcY = isActiveSessionCard ? -6 : isHovered ? -10 : Math.abs(norm) * 3;
@@ -530,32 +347,29 @@ export function CardHandFan({
                         key={card.id}
                         style={{
                           marginLeft: `${overlapMargin}px`,
-                          zIndex: isHovered ? 60 : isActiveSessionCard ? 55 : isBeingDragged ? 70 : 10 + idx,
+                          zIndex: isHovered ? 60 : isActiveSessionCard ? 55 : 10 + idx,
                           transform: `translateY(${arcY}px) rotate(${angle}deg) scale(${scale})`,
-                          transition: isBeingDragged
-                            ? 'none'
-                            : 'transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, opacity 150ms ease',
-                          opacity: isBeingDragged
-                            ? 0.28
-                            : isActiveSessionCard
-                              ? 1
-                              : isSelectingCard
-                                ? 0.38
-                                : targets.playable
-                                  ? 1
-                                  : 0.62,
+                          transition:
+                            'transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, opacity 150ms ease',
+                          opacity: isActiveSessionCard
+                            ? 1
+                            : isSelectingCard
+                              ? 0.38
+                              : targets.playable
+                                ? 1
+                                : 0.62,
                           transformOrigin: 'bottom center',
                         }}
                         onMouseEnter={() => setHoveredId(card.id)}
                         onMouseLeave={() => setHoveredId((prev) => (prev === card.id ? null : prev))}
-                        onPointerDown={(e) => handleCardPointerDown(e, card)}
-                        className={`no-touch-action relative w-[86px] sm:w-[104px] xl:w-[116px] h-[94px] sm:h-[110px] xl:h-[124px] rounded-xl overflow-hidden border-[2.5px] shrink-0 flex flex-col select-none text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass} ${
+                        onClick={() => handleCardClick(card)}
+                        className={`relative w-[86px] sm:w-[104px] xl:w-[116px] h-[94px] sm:h-[110px] xl:h-[124px] rounded-xl overflow-hidden border-[2.5px] shrink-0 flex flex-col select-none text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass} ${
                           isActiveSessionCard
                             ? 'ring-3 ring-emerald-300 shadow-[0_8px_18px_rgba(52,211,153,0.5)] cursor-pointer'
                             : targets.playable && !isSelectingCard
                               ? isHovered
-                                ? `cursor-grab ${ringHoverClass}`
-                                : 'cursor-grab comic-shadow-sm'
+                                ? `cursor-pointer ${ringHoverClass}`
+                                : 'cursor-pointer comic-shadow-sm'
                               : 'cursor-not-allowed'
                         }`}
                       >
@@ -593,8 +407,8 @@ export function CardHandFan({
                                   ? 'Đang chọn…'
                                   : targets.playable
                                     ? isTargetedCard(targets)
-                                      ? 'Kéo / Chọn'
-                                      : 'Kéo / Dùng'
+                                      ? 'Nhấn để chọn'
+                                      : 'Nhấn để dùng'
                                     : 'Chưa dùng được'}
                               </span>
                             </div>
@@ -611,7 +425,6 @@ export function CardHandFan({
 
           {/* RIGHT-SIDE CARD DETAIL PREVIEW (portaled to body for reliable mobile positioning) */}
           {hoveredId &&
-            !drag &&
             !isSelectingCard &&
             typeof document !== 'undefined' &&
             (() => {
@@ -676,62 +489,6 @@ export function CardHandFan({
           )}
         </div>
       </section>
-
-      {/* FLOATING DRAG LAYER (Card preview + Slay the Spire Targeting Arc) */}
-      {isAimingCard && drag && (
-        <div className="fixed inset-0 z-[100] pointer-events-none">
-          {/* Aiming curved arrow SVG */}
-          <svg className="absolute inset-0 w-full h-full">
-            <defs>
-              <marker
-                id="stsArrowHead"
-                markerWidth="10"
-                markerHeight="10"
-                refX="6"
-                refY="5"
-                orient="auto"
-              >
-                <path
-                  d="M0,0 L10,5 L0,10 z"
-                  fill={isOverValidDrop ? '#4ade80' : '#facc15'}
-                />
-              </marker>
-            </defs>
-            <path
-              d={`M ${startX} ${startY} Q ${midX} ${midY} ${curX} ${curY}`}
-              fill="none"
-              stroke={isOverValidDrop ? '#4ade80' : drag.card.type === 'RED' ? '#fb7185' : '#38bdf8'}
-              strokeWidth={5}
-              strokeDasharray={isOverValidDrop ? 'none' : '10 8'}
-              strokeLinecap="round"
-              markerEnd="url(#stsArrowHead)"
-            />
-          </svg>
-
-          {/* Compact dragged card badge near cursor */}
-          <div
-            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[156px] rounded-2xl border-[3px] p-2.5 shadow-2xl transition-transform text-slate-900 ${
-              CARD_CATEGORY_META[drag.card.category ?? (drag.card.type === 'RED' ? 'ATTACK' : 'DEFENSE')].bgClass
-            } ${
-              CARD_CATEGORY_META[drag.card.category ?? (drag.card.type === 'RED' ? 'ATTACK' : 'DEFENSE')].borderClass
-            } ${isOverValidDrop ? 'scale-105 ring-4 ring-emerald-400' : 'scale-95 opacity-92'}`}
-            style={{ left: curX, top: curY + 72 }}
-          >
-            <div className="font-display font-extrabold text-xs leading-tight text-[#1d2142]">
-              {drag.card.name}
-            </div>
-            <div className="text-[10px] font-bold mt-1 text-emerald-700">
-              {isTargetedCard(drag.targets)
-                ? isOverValidDrop
-                  ? 'Thả để chọn & xác nhận!'
-                  : 'Thả ra ngoài để mở chọn mục tiêu'
-                : isOverValidDrop
-                  ? 'Thả để kích hoạt!'
-                  : TARGET_HINT_TEXT[drag.targets.category]}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }

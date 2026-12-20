@@ -714,11 +714,10 @@ export function decideBotAction(state: GameState): BotDecision | null {
     };
   }
 
-  // 2. Xác nhận đóng modal Sao Chổi nếu người đang cầm lượt là Bot
+  // 2. Thẻ cửa hàng Sao Chổi sẽ tự động đóng sau 5 giây bởi CometRevealModal
   const activePlayer = state.players[state.currentPlayerIndex];
   if (state.activeCometReveal) {
-    if (!activePlayer.isBot) return null;
-    return { type: 'DISMISS_COMET', reason: `${activePlayer.name} xác nhận sự kiện Sao Chổi.` };
+    return null;
   }
 
   // 3. Nếu người đang cầm lượt không phải Bot → trả null

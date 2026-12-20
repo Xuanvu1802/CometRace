@@ -53,206 +53,247 @@ export function ZodiacPawn({
   const isFemale = zodiac.gender === 'FEMALE';
   const baseSt = BASE_SIGN_STYLE[baseSign];
   const st: PaletteSpec = isFemale
-    ? { ...baseSt, accent: '#f472b6' }
+    ? { ...baseSt, accent: '#ec4899' }
     : baseSt;
   const uid = `zp_${player.id.replace(/[^a-zA-Z0-9_]/g, '')}`;
+  const malePantsColor = '#1e293b';
+  const malePantsShade = '#0f172a';
+  const femaleBowColor = '#f43f5e';
+  const femaleSkirtColor = baseSt.outfitShade;
 
   const renderBackFeature = () => {
+    // Đuôi tóc / mái sau cho nhân vật Nữ (dài thướt tha phân biệt rõ với tóc ngắn Nam)
+    const femaleLongHair = isFemale ? (
+      <g>
+        {baseSign === 'song_tu' ? (
+          <>
+            <path d="M -10 -31 Q -21 -29 -19 -14 Q -13 -15 -11 -25 Z" fill={st.hair} stroke="#161936" strokeWidth={1.3} />
+            <path d="M 10 -31 Q 21 -29 19 -14 Q 13 -15 11 -25 Z" fill={st.hair} stroke="#161936" strokeWidth={1.3} />
+            <circle cx={-11.5} cy={-29} r={2.2} fill={femaleBowColor} stroke="#161936" strokeWidth={0.8} />
+            <circle cx={11.5} cy={-29} r={2.2} fill={femaleBowColor} stroke="#161936" strokeWidth={0.8} />
+          </>
+        ) : baseSign === 'xu_nu' ? (
+          <>
+            <path d="M -11 -26 Q -15 -12 -10 -5 L -5 -8 Q -8 -18 -7 -26 Z" fill={st.hairShade} stroke="#161936" strokeWidth={1.3} />
+            <path d="M 11 -26 Q 15 -12 10 -5 L 5 -8 Q 8 -18 7 -26 Z" fill={st.hairShade} stroke="#161936" strokeWidth={1.3} />
+            <circle cx={-8} cy={-7.5} r={1.8} fill="#f472b6" />
+            <circle cx={8} cy={-7.5} r={1.8} fill="#f472b6" />
+          </>
+        ) : baseSign === 'nhan_ma' ? (
+          <path d="M 8 -34 Q 19 -33 18 -14 Q 12 -16 10 -24 Z" fill={st.hair} stroke="#161936" strokeWidth={1.3} />
+        ) : (
+          <path
+            d="M -13.2 -29 Q -16.5 -14 -12.5 -7.5 Q -6 -10 -4 -17 L 4 -17 Q 6 -10 12.5 -7.5 Q 16.5 -14 13.2 -29 Z"
+            fill={st.hairShade}
+            stroke="#161936"
+            strokeWidth={1.3}
+          />
+        )}
+      </g>
+    ) : null;
+
     switch (baseSign) {
       case 'su_tu':
         // Bờm sư tử xù sau đầu + áo choàng đỏ vàng
         return (
           <g>
+            {femaleLongHair}
             <path d="M -11 -16 L -16 -3 L 0 -1 L 16 -3 L 11 -16 Z" fill="#dc2626" stroke="#161936" strokeWidth={1.5} />
-            <circle cx={0} cy={-30} r={14.5} fill={st.hair} stroke="#161936" strokeWidth={1.6} />
+            <circle cx={0} cy={-30} r={isFemale ? 13.8 : 14.8} fill={st.hair} stroke="#161936" strokeWidth={1.6} />
           </g>
         );
       case 'thien_yet':
         // Đuôi thiên yết uốn cong phía sau
         return (
-          <path
-            d="M 8 -10 Q 20 -13 19 -25 Q 19 -33 13 -32"
-            fill="none"
-            stroke="#7c3aed"
-            strokeWidth={4.2}
-            strokeLinecap="round"
-          />
+          <g>
+            {femaleLongHair}
+            <path
+              d="M 8 -10 Q 20 -13 19 -25 Q 19 -33 13 -32"
+              fill="none"
+              stroke="#7c3aed"
+              strokeWidth={4.2}
+              strokeLinecap="round"
+            />
+          </g>
         );
       case 'nhan_ma':
-        // Cung tên đeo sau lưng + đuôi ngựa năng động
+        // Cung tên đeo sau lưng (chỉ Nữ có đuôi ngựa dài)
         return (
           <g>
+            {femaleLongHair}
             <path d="M -14 -24 Q -22 -14 -14 -3" fill="none" stroke="#92400e" strokeWidth={2.6} />
             <line x1={-14} y1={-24} x2={-14} y2={-3} stroke="#fde68a" strokeWidth={1} />
-            <path d="M 8 -34 Q 18 -33 17 -20 Q 12 -22 10 -26 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
-          </g>
-        );
-      case 'xu_nu':
-        // Tóc dài tết bím sau vai
-        return (
-          <g>
-            <path d="M -11 -26 Q -14 -12 -10 -7 L -5 -9 Q -8 -18 -7 -26 Z" fill={st.hairShade} stroke="#161936" strokeWidth={1.3} />
-            <path d="M 11 -26 Q 14 -12 10 -7 L 5 -9 Q 8 -18 7 -26 Z" fill={st.hairShade} stroke="#161936" strokeWidth={1.3} />
-          </g>
-        );
-      case 'song_tu':
-        // Tóc hai chùm twin-tail
-        return (
-          <g>
-            <path d="M -10 -31 Q -20 -30 -18 -18 Q -13 -19 -11 -26 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
-            <path d="M 10 -31 Q 20 -30 18 -18 Q 13 -19 11 -26 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
           </g>
         );
       case 'cu_giai':
         // Áo choàng vỏ sò pastel
         return (
-          <path d="M -11 -16 Q 0 -19 11 -16 L 14 -5 Q 0 -2 -14 -5 Z" fill="#a5f3fc" stroke="#0e7490" strokeWidth={1.4} />
-        );
-      case 'song_ngu':
-        // Tóc sóng bồng bềnh + vây nhỏ bên hông
-        return (
           <g>
-            <path d="M -12 -30 Q -18 -20 -13 -9 Q -7 -13 -8 -24 Z" fill={st.hair} stroke="#161936" strokeWidth={1.3} />
-            <path d="M 12 -30 Q 18 -20 13 -9 Q 7 -13 8 -24 Z" fill={st.hair} stroke="#161936" strokeWidth={1.3} />
+            {femaleLongHair}
+            <path d="M -11 -16 Q 0 -19 11 -16 L 14 -5 Q 0 -2 -14 -5 Z" fill="#a5f3fc" stroke="#0e7490" strokeWidth={1.4} />
           </g>
         );
       default:
-        return null;
+        return femaleLongHair;
     }
   };
 
   const renderHeadgear = () => {
+    // Tóc mái ngắn nhọn nhẹ cho Nam, tóc mái bo tròn + lọn hai bên cho Nữ
+    const maleBangs = (
+      <path
+        d="M -11.6 -30 L -12 -36 Q -9 -42 0 -41.5 Q 9 -42 12 -36 L 11.6 -30 L 8.2 -34.5 L 4.6 -31 L 1 -35 L -3.5 -31 L -7.6 -34.5 Z"
+        fill={st.hair}
+        stroke="#161936"
+        strokeWidth={1.35}
+        strokeLinejoin="round"
+      />
+    );
+    const femaleBangs = (
+      <g>
+        <path
+          d="M -12.2 -29.5 Q -12.2 -41.5 0 -41 Q 12.2 -41.5 12.2 -29.5 Q 11.5 -21 9.5 -22 Q 10 -28 8.2 -32 Q 3.5 -35 0 -31.5 Q -3.5 -35 -8.2 -32 Q -10 -28 -9.5 -22 Q -11.5 -21 -12.2 -29.5 Z"
+          fill={st.hair}
+          stroke="#161936"
+          strokeWidth={1.35}
+        />
+        {/* Nơ tóc nhỏ đặc trưng Nữ */}
+        <g transform="translate(8.5, -36.5) rotate(18)">
+          <path d="M 0 0 L -4.2 -2.6 L -4.2 2.6 Z" fill={femaleBowColor} stroke="#161936" strokeWidth={0.8} strokeLinejoin="round" />
+          <path d="M 0 0 L 4.2 -2.6 L 4.2 2.6 Z" fill={femaleBowColor} stroke="#161936" strokeWidth={0.8} strokeLinejoin="round" />
+          <circle cx={0} cy={0} r={1.2} fill="#fde047" stroke="#161936" strokeWidth={0.6} />
+        </g>
+      </g>
+    );
+    const hairLayer = isFemale ? femaleBangs : maleBangs;
+
     switch (baseSign) {
       case 'bach_duong':
-        // Sừng cừu vàng xoắn + tóc lửa nhọn
         return (
           <g>
             <path d="M -10 -38 Q -17 -45 -10 -46 Q -6 -45 -7 -40" fill="none" stroke="#facc15" strokeWidth={4} strokeLinecap="round" />
             <path d="M 10 -38 Q 17 -45 10 -46 Q 6 -45 7 -40" fill="none" stroke="#facc15" strokeWidth={4} strokeLinecap="round" />
-            <path d="M -11 -32 Q -10 -42 0 -41 Q 10 -42 11 -32 Q 6 -36 0 -33 Q -6 -36 -11 -32 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
           </g>
         );
       case 'kim_nguu':
-        // Sừng bò sữa ngắn + lá non
         return (
           <g>
             <path d="M -9 -37 Q -15 -43 -11 -45 L -6 -39 Z" fill="#fef3c7" stroke="#78350f" strokeWidth={1.3} />
             <path d="M 9 -37 Q 15 -43 11 -45 L 6 -39 Z" fill="#fef3c7" stroke="#78350f" strokeWidth={1.3} />
-            <path d="M -12 -30 Q -12 -41 0 -40 Q 12 -41 12 -30 Q 6 -34 -2 -32 Q -7 -34 -12 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <path d="M 0 -40 Q 5 -47 8 -43 Q 4 -40 0 -40 Z" fill="#4ade80" stroke="#166534" strokeWidth={1} />
           </g>
         );
       case 'song_tu':
-        // Tóc mái + 2 kẹp sao đôi lấp lánh
         return (
           <g>
-            <path d="M -11 -30 Q -11 -41 0 -40 Q 11 -41 11 -30 Q 4 -34 0 -31 Q -5 -34 -11 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
-            <circle cx={-8} cy={-38} r={3.2} fill="#38bdf8" stroke="#ffffff" strokeWidth={1.1} />
-            <circle cx={8} cy={-38} r={3.2} fill="#fbbf24" stroke="#ffffff" strokeWidth={1.1} />
+            {hairLayer}
+            <circle cx={-8} cy={-38} r={3.1} fill="#38bdf8" stroke="#ffffff" strokeWidth={1.1} />
+            <circle cx={8} cy={-38} r={3.1} fill="#fbbf24" stroke="#ffffff" strokeWidth={1.1} />
           </g>
         );
       case 'cu_giai':
-        // Băng đô càng cua dễ thương
         return (
           <g>
-            <path d="M -12 -30 Q -10 -41 0 -40 Q 10 -41 12 -30 Q 5 -34 0 -32 Q -5 -34 -12 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <path d="M -8 -39 Q -13 -46 -7 -46 Q -5 -43 -7 -41" fill="#fb7185" stroke="#881337" strokeWidth={1.1} />
             <path d="M 8 -39 Q 13 -46 7 -46 Q 5 -43 7 -41" fill="#fb7185" stroke="#881337" strokeWidth={1.1} />
           </g>
         );
       case 'su_tu':
-        // Vương miện hoàng gia nhỏ trên bờm
         return (
           <g>
-            <path d="M -11 -30 Q -6 -36 0 -32 Q 6 -36 11 -30" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <polygon points="-7,-38 -5,-46 0,-41 5,-46 7,-38" fill="#facc15" stroke="#92400e" strokeWidth={1.3} strokeLinejoin="round" />
           </g>
         );
       case 'xu_nu':
-        // Vòng nguyệt quế hoa hồng pastel
         return (
           <g>
-            <path d="M -11 -30 Q -11 -41 0 -40 Q 11 -41 11 -30 Q 5 -35 0 -32 Q -5 -35 -11 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
-            <circle cx={-6} cy={-38} r={2.6} fill="#f9a8d4" stroke="#9d174d" strokeWidth={0.9} />
-            <circle cx={0} cy={-40} r={3} fill="#fef08a" stroke="#ca8a04" strokeWidth={0.9} />
-            <circle cx={6} cy={-38} r={2.6} fill="#f9a8d4" stroke="#9d174d" strokeWidth={0.9} />
+            {hairLayer}
+            <circle cx={-6} cy={-39} r={2.5} fill="#f9a8d4" stroke="#9d174d" strokeWidth={0.9} />
+            <circle cx={0} cy={-40.5} r={2.9} fill="#fef08a" stroke="#ca8a04" strokeWidth={0.9} />
+            <circle cx={6} cy={-39} r={2.5} fill="#f9a8d4" stroke="#9d174d" strokeWidth={0.9} />
           </g>
         );
       case 'thien_binh':
-        // Băng đô cánh vàng thiên thần cân bằng
         return (
           <g>
-            <path d="M -11 -30 Q -10 -41 0 -40 Q 10 -41 11 -30 Q 6 -35 -2 -32 Q -7 -34 -11 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <path d="M -10 -37 L -17 -42 L -13 -35 Z" fill="#fde047" stroke="#b45309" strokeWidth={1} />
             <path d="M 10 -37 L 17 -42 L 13 -35 Z" fill="#fde047" stroke="#b45309" strokeWidth={1} />
           </g>
         );
       case 'thien_yet':
-        // Tóc mái sắc + ấn huy tím phát sáng
         return (
           <g>
-            <path d="M -12 -29 L -11 -40 L -4 -42 L 0 -38 L 4 -42 L 11 -40 L 12 -29 L 6 -33 L 0 -29 L -6 -33 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <polygon points="0,-43 3,-38 0,-35 -3,-38" fill="#e879f9" stroke="#ffffff" strokeWidth={0.9} />
           </g>
         );
       case 'nhan_ma':
-        // Mũ nồi cung thủ có lông vũ
         return (
           <g>
-            <path d="M -11 -30 Q -10 -40 0 -39 Q 10 -40 11 -30 Q 6 -34 0 -32 Q -6 -34 -11 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
-            <ellipse cx={-1} cy={-39} rx={11} ry={4.2} fill="#881337" stroke="#161936" strokeWidth={1.3} transform="rotate(-10 -1 -39)" />
-            <path d="M 6 -41 Q 15 -49 17 -43 Q 11 -41 6 -41 Z" fill="#fde047" stroke="#b45309" strokeWidth={0.9} />
+            {hairLayer}
+            <ellipse cx={-1} cy={-39.5} rx={11} ry={4.1} fill="#881337" stroke="#161936" strokeWidth={1.3} transform="rotate(-10 -1 -39.5)" />
+            <path d="M 6 -41.5 Q 15 -49 17 -43 Q 11 -41.5 6 -41.5 Z" fill="#fde047" stroke="#b45309" strokeWidth={0.9} />
           </g>
         );
       case 'ma_ket':
-        // Sừng dê núi cong + kính cận học đường
         return (
           <g>
             <path d="M -8 -38 Q -12 -46 -17 -42" fill="none" stroke="#94a3b8" strokeWidth={3.4} strokeLinecap="round" />
             <path d="M 8 -38 Q 12 -46 17 -42" fill="none" stroke="#94a3b8" strokeWidth={3.4} strokeLinecap="round" />
-            <path d="M -11 -31 Q -11 -41 0 -40 Q 11 -41 11 -31 Q 4 -35 -1 -32 Q -7 -34 -11 -31 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <circle cx={-4.2} cy={-27.5} r={3.4} fill="none" stroke="#1e293b" strokeWidth={1.2} />
             <circle cx={4.2} cy={-27.5} r={3.4} fill="none" stroke="#1e293b" strokeWidth={1.2} />
             <line x1={-0.8} y1={-27.5} x2={0.8} y2={-27.5} stroke="#1e293b" strokeWidth={1.2} />
           </g>
         );
       case 'bao_binh':
-        // Kính phi công vũ trụ + vòng nước phát sáng
         return (
           <g>
             <ellipse cx={0} cy={-44} rx={9} ry={2.4} fill="none" stroke="#67e8f9" strokeWidth={2} />
-            <path d="M -11 -30 Q -12 -41 0 -40 Q 12 -41 11 -30 Q 6 -34 0 -32 Q -6 -34 -11 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
-            <rect x={-9} y={-37} width={8} height={4.6} rx={2} fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1.1} />
-            <rect x={1} y={-37} width={8} height={4.6} rx={2} fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1.1} />
+            {hairLayer}
+            <rect x={-9} y={-37.5} width={8} height={4.4} rx={2} fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1.1} />
+            <rect x={1} y={-37.5} width={8} height={4.4} rx={2} fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1.1} />
           </g>
         );
       case 'song_ngu':
-        // Tai vây cá nhỏ + vương miện bong bóng
         return (
           <g>
-            <path d="M -11 -30 Q -10 -41 0 -40 Q 10 -41 11 -30 Q 5 -34 0 -32 Q -5 -34 -11 -30 Z" fill={st.hair} stroke="#161936" strokeWidth={1.4} />
+            {hairLayer}
             <path d="M -11 -29 L -17 -32 L -14 -24 Z" fill="#a5b4fc" stroke="#3730a3" strokeWidth={1.1} />
             <path d="M 11 -29 L 17 -32 L 14 -24 Z" fill="#a5b4fc" stroke="#3730a3" strokeWidth={1.1} />
-            <circle cx={-5} cy={-41} r={2.2} fill="#bae6fd" stroke="#ffffff" strokeWidth={0.8} />
-            <circle cx={0} cy={-43} r={2.8} fill="#e0f2fe" stroke="#ffffff" strokeWidth={0.8} />
-            <circle cx={5} cy={-41} r={2.2} fill="#bae6fd" stroke="#ffffff" strokeWidth={0.8} />
+            <circle cx={-5} cy={-41.5} r={2.2} fill="#bae6fd" stroke="#ffffff" strokeWidth={0.8} />
+            <circle cx={0} cy={-43.5} r={2.8} fill="#e0f2fe" stroke="#ffffff" strokeWidth={0.8} />
+            <circle cx={5} cy={-41.5} r={2.2} fill="#bae6fd" stroke="#ffffff" strokeWidth={0.8} />
           </g>
         );
     }
   };
 
   const renderAccessory = () => {
-    switch (baseSign) {
-      case 'bach_duong':
-        return <path d="M -7 -17 Q 0 -13 7 -17 L 9 -11 Q 4 -10 2 -14 L -6 -13 Z" fill="#fbbf24" stroke="#92400e" strokeWidth={0.9} />;
-      case 'su_tu':
-        return <circle cx={0} cy={-12} r={2.8} fill="#facc15" stroke="#92400e" strokeWidth={0.9} />;
-      case 'kim_nguu':
-        return <rect x={-4.5} y={-13} width={9} height={6} rx={1.5} fill="#86efac" stroke="#166534" strokeWidth={0.9} />;
-      default:
-        // Cà vạt / nơ đồng phục học đường
-        return <polygon points="0,-16 -3,-11 0,-8 3,-11" fill={st.accent} stroke="#161936" strokeWidth={0.9} />;
+    if (isFemale) {
+      // Nơ ruy-băng nữ sinh nổi bật trước cổ áo
+      return (
+        <g transform="translate(0, -14.2)">
+          <path d="M 0 0 L -4.6 -2.4 L -4.1 2.2 Z" fill={femaleBowColor} stroke="#161936" strokeWidth={0.85} strokeLinejoin="round" />
+          <path d="M 0 0 L 4.6 -2.4 L 4.1 2.2 Z" fill={femaleBowColor} stroke="#161936" strokeWidth={0.85} strokeLinejoin="round" />
+          <path d="M -1.1 1.2 L -2.8 5 L -0.5 4.2 Z" fill={femaleBowColor} stroke="#161936" strokeWidth={0.65} />
+          <path d="M 1.1 1.2 L 2.8 5 L 0.5 4.2 Z" fill={femaleBowColor} stroke="#161936" strokeWidth={0.65} />
+          <circle cx={0} cy={0} r={1.3} fill="#fde047" stroke="#161936" strokeWidth={0.7} />
+        </g>
+      );
     }
+    // Cà vạt nam sinh sắc nét
+    return (
+      <g>
+        <polygon points="-2.2,-16.5 2.2,-16.5 1.4,-14 -1.4,-14" fill="#0284c7" stroke="#161936" strokeWidth={0.8} />
+        <polygon points="-1.4,-14 1.4,-14 2.3,-9.2 0,-7.5 -2.3,-9.2" fill="#0ea5e9" stroke="#161936" strokeWidth={0.85} />
+      </g>
+    );
   };
 
   return (
@@ -263,8 +304,8 @@ export function ZodiacPawn({
           <stop offset="100%" stopColor="#f5c6a5" />
         </radialGradient>
         <linearGradient id={`${uid}_body`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={st.outfit} />
-          <stop offset="100%" stopColor={st.outfitShade} />
+          <stop offset="0%" stopColor={isFemale ? '#fffafb' : st.outfit} />
+          <stop offset="100%" stopColor={isFemale ? '#fce7f3' : st.outfitShade} />
         </linearGradient>
         <radialGradient id={`${uid}_ring`} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor={player.pawnColor} stopOpacity="0.9" />
@@ -294,46 +335,92 @@ export function ZodiacPawn({
         {/* Colored pedestal base rim matching player's chosen pawnColor */}
         <ellipse cx={0} cy={0} rx={10.5} ry={3.8} fill={player.pawnColor} stroke="#ffffff" strokeWidth={1.5} />
 
-        {/* Back features (mane, braids, tail, bow, cape) */}
+        {/* Back features (female long hair, mane, braids, tail, cape) */}
         {renderBackFeature()}
 
-        {/* Legs & Shoes */}
-        <rect x={-5.8} y={-7.5} width={4.2} height={6} rx={1.8} fill="#f8fafc" stroke="#161936" strokeWidth={1.1} />
-        <rect x={1.6} y={-7.5} width={4.2} height={6} rx={1.8} fill="#f8fafc" stroke="#161936" strokeWidth={1.1} />
-        <ellipse cx={-3.9} cy={-1.5} rx={3.6} ry={2.2} fill={st.shoe} stroke="#161936" strokeWidth={1.1} />
-        <ellipse cx={3.9} cy={-1.5} rx={3.6} ry={2.2} fill={st.shoe} stroke="#161936" strokeWidth={1.1} />
+        {/* Legs & Shoes — distinct knee socks + Mary-Janes for Female, trousers + sneakers for Male */}
+        {isFemale ? (
+          <>
+            <rect x={-5.6} y={-6.8} width={3.6} height={5.2} rx={1.5} fill="#ffffff" stroke="#161936" strokeWidth={1} />
+            <rect x={2} y={-6.8} width={3.6} height={5.2} rx={1.5} fill="#ffffff" stroke="#161936" strokeWidth={1} />
+            <ellipse cx={-3.9} cy={-1.5} rx={3.3} ry={2.1} fill={femaleBowColor} stroke="#161936" strokeWidth={1} />
+            <ellipse cx={3.9} cy={-1.5} rx={3.3} ry={2.1} fill={femaleBowColor} stroke="#161936" strokeWidth={1} />
+          </>
+        ) : (
+          <>
+            <rect x={-6.8} y={-7.8} width={5.4} height={6.2} rx={1.5} fill={malePantsColor} stroke="#161936" strokeWidth={1.1} />
+            <rect x={1.4} y={-7.8} width={5.4} height={6.2} rx={1.5} fill={malePantsColor} stroke="#161936" strokeWidth={1.1} />
+            <ellipse cx={-4.1} cy={-1.5} rx={3.9} ry={2.3} fill={st.shoe} stroke="#161936" strokeWidth={1.1} />
+            <ellipse cx={4.1} cy={-1.5} rx={3.9} ry={2.3} fill={st.shoe} stroke="#161936" strokeWidth={1.1} />
+            <line x1={-7.2} y1={-1.2} x2={-1} y2={-1.2} stroke="#ffffff" strokeWidth={0.9} />
+            <line x1={1} y1={-1.2} x2={7.2} y2={-1.2} stroke="#ffffff" strokeWidth={0.9} />
+          </>
+        )}
 
-        {/* Torso / School Uniform */}
-        <path
-          d="M -9 -16.5 L 9 -16.5 L 11 -5.5 Q 0 -3 -11 -5.5 Z"
-          fill={`url(#${uid}_body)`}
-          stroke="#161936"
-          strokeWidth={1.6}
-          strokeLinejoin="round"
-        />
-        {/* Uniform waist trim in player pawnColor */}
-        <rect x={-10} y={-7.8} width={20} height={2.4} rx={1} fill={player.pawnColor} />
-        {/* School collar / accessory */}
-        <path d="M -5.5 -16.5 L 0 -12.5 L 5.5 -16.5" fill="none" stroke="#161936" strokeWidth={1.2} />
+        {/* Torso / Distinct School Uniform (Pleated skirt for Female, Structured jacket + belt for Male) */}
+        {isFemale ? (
+          <>
+            {/* White blouse upper */}
+            <path
+              d="M -8.4 -16.5 L 8.4 -16.5 L 8.2 -10.5 L -8.2 -10.5 Z"
+              fill={`url(#${uid}_body)`}
+              stroke="#161936"
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {/* Flared pleated skirt */}
+            <path
+              d="M -8.2 -10.8 L 8.2 -10.8 L 13.4 -4.5 Q 0 -2 -13.4 -4.5 Z"
+              fill={femaleSkirtColor}
+              stroke="#161936"
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {/* Pleat crease lines */}
+            <line x1={-4.5} y1={-10.5} x2={-6.4} y2={-4.1} stroke="#161936" strokeWidth={0.9} opacity={0.65} />
+            <line x1={0} y1={-10.5} x2={0} y2={-3.4} stroke="#161936" strokeWidth={0.9} opacity={0.65} />
+            <line x1={4.5} y1={-10.5} x2={6.4} y2={-4.1} stroke="#161936" strokeWidth={0.9} opacity={0.65} />
+            {/* Waist ribbon trim */}
+            <rect x={-8.4} y={-11.2} width={16.8} height={2} rx={0.9} fill={player.pawnColor} />
+            {/* Rounded sailor collar */}
+            <path d="M -5.8 -16.5 Q 0 -11 5.8 -16.5" fill="#fbcfe8" stroke="#161936" strokeWidth={1.1} />
+          </>
+        ) : (
+          <>
+            {/* Broader structured jacket/shirt */}
+            <path
+              d="M -9.8 -16.8 L 9.8 -16.8 L 9.4 -6.6 L -9.4 -6.6 Z"
+              fill={`url(#${uid}_body)`}
+              stroke="#161936"
+              strokeWidth={1.6}
+              strokeLinejoin="round"
+            />
+            {/* Belt matching player pawnColor */}
+            <rect x={-9.5} y={-8.4} width={19} height={2.3} rx={0.8} fill={malePantsShade} />
+            <rect x={-2} y={-8.6} width={4} height={2.7} rx={0.6} fill="#facc15" stroke="#161936" strokeWidth={0.7} />
+            {/* Crisp V-neck shirt collar */}
+            <path d="M -5.8 -16.8 L 0 -12 L 5.8 -16.8" fill="#ffffff" stroke="#161936" strokeWidth={1.2} />
+          </>
+        )}
         {renderAccessory()}
 
         {/* Arms + hands */}
         <path
-          d="M -9 -15 Q -14 -12 -12.5 -7"
+          d={isFemale ? 'M -8.4 -15 Q -13 -12 -11.8 -7.5' : 'M -9.8 -15.2 Q -14.8 -12 -13.2 -7'}
           fill="none"
-          stroke={st.outfitShade}
-          strokeWidth={4.2}
+          stroke={isFemale ? '#fbcfe8' : st.outfitShade}
+          strokeWidth={isFemale ? 3.8 : 4.4}
           strokeLinecap="round"
         />
         <path
-          d="M 9 -15 Q 14 -12 12.5 -7"
+          d={isFemale ? 'M 8.4 -15 Q 13 -12 11.8 -7.5' : 'M 9.8 -15.2 Q 14.8 -12 13.2 -7'}
           fill="none"
-          stroke={st.outfitShade}
-          strokeWidth={4.2}
+          stroke={isFemale ? '#fbcfe8' : st.outfitShade}
+          strokeWidth={isFemale ? 3.8 : 4.4}
           strokeLinecap="round"
         />
-        <circle cx={-12.5} cy={-6.8} r={2.3} fill="#fcd7bd" stroke="#161936" strokeWidth={1} />
-        <circle cx={12.5} cy={-6.8} r={2.3} fill="#fcd7bd" stroke="#161936" strokeWidth={1} />
+        <circle cx={isFemale ? -11.8 : -13.2} cy={isFemale ? -7.2 : -6.8} r={2.2} fill="#fcd7bd" stroke="#161936" strokeWidth={1} />
+        <circle cx={isFemale ? 11.8 : 13.2} cy={isFemale ? -7.2 : -6.8} r={2.2} fill="#fcd7bd" stroke="#161936" strokeWidth={1} />
 
         {/* Neck */}
         <rect x={-2.6} y={-19.5} width={5.2} height={4} fill="#f5c6a5" />
@@ -351,18 +438,43 @@ export function ZodiacPawn({
         {/* Hairline / Headgear / Unique Horns / Crown / Wings */}
         {renderHeadgear()}
 
-        {/* Rosy cheeks */}
-        <ellipse cx={-6.5} cy={-24.2} rx={2.2} ry={1.2} fill="#fb7185" opacity={0.5} />
-        <ellipse cx={6.5} cy={-24.2} rx={2.2} ry={1.2} fill="#fb7185" opacity={0.5} />
+        {/* Rosy cheeks (softer/brighter for Female) */}
+        <ellipse cx={-6.5} cy={-24.2} rx={isFemale ? 2.5 : 1.9} ry={isFemale ? 1.4 : 1} fill="#fb7185" opacity={isFemale ? 0.68 : 0.34} />
+        <ellipse cx={6.5} cy={-24.2} rx={isFemale ? 2.5 : 1.9} ry={isFemale ? 1.4 : 1} fill="#fb7185" opacity={isFemale ? 0.68 : 0.34} />
 
-        {/* Expressive Eyes with specular white dot */}
-        <ellipse cx={-4.1} cy={-27.5} rx={1.9} ry={2.5} fill="#1e1b4b" />
-        <circle cx={-4.7} cy={-28.4} r={0.85} fill="#ffffff" />
-        <ellipse cx={4.1} cy={-27.5} rx={1.9} ry={2.5} fill="#1e1b4b" />
-        <circle cx={3.5} cy={-28.4} r={0.85} fill="#ffffff" />
+        {/* Eyebrows — bold determined for Male, delicate curved for Female */}
+        {isFemale ? (
+          <>
+            <path d="M -6.2 -31 Q -4.1 -32.2 -2.2 -31.1" fill="none" stroke={st.hairShade} strokeWidth={1} strokeLinecap="round" />
+            <path d="M 2.2 -31.1 Q 4.1 -32.2 6.2 -31" fill="none" stroke={st.hairShade} strokeWidth={1} strokeLinecap="round" />
+          </>
+        ) : (
+          <>
+            <path d="M -6.5 -31.3 L -2.1 -30.5" fill="none" stroke={st.hairShade} strokeWidth={1.65} strokeLinecap="round" />
+            <path d="M 6.5 -31.3 L 2.1 -30.5" fill="none" stroke={st.hairShade} strokeWidth={1.65} strokeLinecap="round" />
+          </>
+        )}
+
+        {/* Expressive Eyes with specular dot (+ delicate eyelashes for Female) */}
+        {isFemale && (
+          <>
+            <path d="M -5.8 -29.2 L -7.6 -30.4 M -5.1 -29.8 L -6.3 -31.2" stroke="#1e1b4b" strokeWidth={1.05} strokeLinecap="round" />
+            <path d="M 5.8 -29.2 L 7.6 -30.4 M 5.1 -29.8 L 6.3 -31.2" stroke="#1e1b4b" strokeWidth={1.05} strokeLinecap="round" />
+          </>
+        )}
+        <ellipse cx={-4.1} cy={-27.5} rx={isFemale ? 2 : 1.85} ry={isFemale ? 2.6 : 2.35} fill="#1e1b4b" />
+        <circle cx={-4.7} cy={-28.4} r={0.9} fill="#ffffff" />
+        <ellipse cx={4.1} cy={-27.5} rx={isFemale ? 2 : 1.85} ry={isFemale ? 2.6 : 2.35} fill="#1e1b4b" />
+        <circle cx={3.5} cy={-28.4} r={0.9} fill="#ffffff" />
 
         {/* Cheerful smile */}
-        <path d="M -2.6 -22.5 Q 0 -20.2 2.6 -22.5" fill="none" stroke="#9f1239" strokeWidth={1.3} strokeLinecap="round" />
+        <path
+          d={isFemale ? 'M -2.5 -22.5 Q 0 -20.1 2.5 -22.5' : 'M -2.9 -22.3 Q 0 -20.6 2.9 -22.3'}
+          fill="none"
+          stroke={isFemale ? '#e11d48' : '#7c2d12'}
+          strokeWidth={isFemale ? 1.3 : 1.4}
+          strokeLinecap="round"
+        />
 
         {/* Subtle shield dome aura around character */}
         {hasShield && (

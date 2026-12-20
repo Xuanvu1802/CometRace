@@ -44,7 +44,7 @@ export function RulesModal({ onClose }: RulesModalProps) {
               <li><strong>Di chuyển:</strong> Chọn hướng đi hợp lệ theo các đường nối trên bản đồ, không vượt quá số bước.</li>
               <li><strong>Xử lý ô đến:</strong> Kích hoạt hiệu ứng của ô đặc biệt (nếu có).</li>
               <li><strong>Thu thập tự động / Tương tác:</strong> Khi đến Shop còn hàng, hệ thống tự động nhận ngay 1 thùng đồ! Nếu đến ô có đối thủ sẽ đẩy dây chuyền cướp thùng.</li>
-              <li><strong>Kéo thả Thẻ bài & Kỹ năng:</strong> Rê chuột để phóng to, kéo thả thẻ Đỏ (trong lượt) hoặc thẻ Xanh (phòng thủ/phản ứng) vào đối thủ, bản thân, Shop hoặc trạm xe buýt; dùng kỹ năng cung hoàng đạo (1 lần đến khi hồi phục).</li>
+              <li><strong>Dùng Thẻ bài & Kỹ năng:</strong> Nhấn vào thẻ Đỏ (trong lượt) hoặc thẻ Xanh (phòng thủ/phản ứng) để sử dụng và chọn mục tiêu (đối thủ, bản thân, Shop hoặc trạm xe buýt); nhấn thẻ kỹ năng cung hoàng đạo để kích hoạt (1 lần đến khi hồi phục).</li>
               <li><strong>Kết thúc lượt:</strong> Nhấn nút xác nhận kết thúc lượt để chuyển sang người tiếp theo.</li>
             </ol>
           </section>

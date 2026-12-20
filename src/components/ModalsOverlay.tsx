@@ -1,8 +1,10 @@
 import { Flame, RotateCcw, Shield, Trophy, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import cometCardArt from '../assets/images/comet_meteor_card_1797656087124.jpg';
 import { BOARD_NODE_MAP } from '../data/boardMap';
 import { ZODIAC_MAP } from '../data/zodiacs';
 import { getRankedPlayers } from '../game/engine';
-import { GameState } from '../types/game';
+import { ActiveCometReveal, GameState } from '../types/game';
 import { ZodiacAvatar } from './ZodiacAvatar';
 
 interface ModalsOverlayProps {
@@ -20,9 +22,145 @@ interface ModalsOverlayProps {
   onCancelConfirm: () => void;
 }
 
-const COMET_CARD_ART = '/src/assets/images/comet_meteor_card_1797656087124.jpg';
+const COMET_AUTO_CLOSE_MS = 5000;
 
 const CONFETTI_COLORS = ['#fbbf24', '#ef4444', '#38bdf8', '#2dd4bf', '#ec4899', '#a78bfa'];
+
+function CometRevealModal({
+  reveal,
+  canDismiss,
+  waitingForName,
+  onDismiss,
+}: {
+  reveal: ActiveCometReveal;
+  canDismiss: boolean;
+  waitingForName: string;
+  onDismiss: () => void;
+}) {
+  const [remainingMs, setRemainingMs] = useState<number>(COMET_AUTO_CLOSE_MS);
+  const dismissedRef = useRef(false);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
+  const revealKey = `${reveal.card.id}_${reveal.shopId}_${reveal.remainingQueueCount}`;
+
+  useEffect(() => {
+    dismissedRef.current = false;
+    const deadline = Date.now() + COMET_AUTO_CLOSE_MS;
+    setRemainingMs(COMET_AUTO_CLOSE_MS);
+
+    const id = window.setInterval(() => {
+      const left = Math.max(0, deadline - Date.now());
+      setRemainingMs(left);
+      if (left <= 0 && !dismissedRef.current) {
+        dismissedRef.current = true;
+        window.clearInterval(id);
+        if (canDismiss) {
+          onDismissRef.current();
+        }
+      }
+    }, 100);
+
+    return () => window.clearInterval(id);
+  }, [revealKey, canDismiss]);
+
+  const secondsLeft = Math.max(1, Math.ceil(remainingMs / 1000));
+  const progressPct = Math.max(0, Math.min(100, (remainingMs / COMET_AUTO_CLOSE_MS) * 100));
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/80 backdrop-blur-sm">
+      <div className="w-full max-w-[330px] sm:max-w-[400px] [@media(max-height:540px)]:max-w-[540px] max-h-[calc(100dvh-20px)] bg-[#1f1b38] text-white rounded-2xl sm:rounded-3xl border-[2.5px] sm:border-[3px] border-amber-400 comic-shadow overflow-hidden animate-pop-in flex flex-col [@media(max-height:540px)]:flex-row">
+        {/* Artwork Banner — compact top on portrait phones, side-by-side left on short landscape phones */}
+        <div className="relative h-32 sm:h-48 [@media(max-height:540px)]:h-auto [@media(max-height:540px)]:w-[38%] shrink-0 overflow-hidden border-b-[2.5px] sm:border-b-[3px] [@media(max-height:540px)]:border-b-0 [@media(max-height:540px)]:border-r-[2.5px] border-[#12152c]">
+          <img
+            src={cometCardArt}
+            alt="Sao chổi lao xuống Shop"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: 'linear-gradient(180deg, transparent 15%, rgba(31,27,56,0.96) 100%)',
+            }}
+          />
+          <div className="absolute bottom-2 inset-x-3 sm:bottom-3 sm:inset-x-5">
+            <div className="flex items-center gap-1 text-[10px] sm:text-xs font-extrabold text-amber-300">
+              <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              SỰ KIỆN SAO CHỔI
+            </div>
+            <h3 className="font-display font-extrabold text-lg sm:text-2xl [@media(max-height:540px)]:text-lg text-white leading-tight">
+              {reveal.shopName}
+            </h3>
+          </div>
+        </div>
+
+        {/* Details + Auto-close countdown */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto slim-scroll p-3 sm:p-4 [@media(max-height:540px)]:p-3 space-y-2 sm:space-y-3">
+            <p className="text-xs sm:text-sm text-amber-100/90 italic leading-snug">
+              {reveal.card.flavor}
+            </p>
+
+            {reveal.wasProtectedByCard ? (
+              <div className="p-2.5 sm:p-3 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-100 text-xs sm:text-sm font-semibold leading-snug">
+                Mái vòm bảo vệ đã chặn đứng thiên thạch! {reveal.shopName} vẫn an toàn.
+              </div>
+            ) : (
+              <div className="p-2.5 sm:p-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-100 text-xs sm:text-sm space-y-1">
+                <div className="font-bold">Shop đã bị phá hủy vĩnh viễn!</div>
+                <div className="tabular-nums">
+                  Số thùng đồ trong Shop bị loại bỏ: <strong>{reveal.cratesDestroyed}</strong>
+                </div>
+                {reveal.affectedPlayers.length > 0 && (
+                  <div className="pt-1 border-t border-rose-300/20 text-[11px] sm:text-xs space-y-0.5">
+                    {reveal.affectedPlayers.map((ap) => (
+                      <div key={ap.playerId}>
+                        • {ap.name}:{' '}
+                        {ap.blocked
+                          ? 'Được khiên/thẻ xanh bảo vệ!'
+                          : ap.lostCrate
+                            ? 'Mất 1 thùng đồ!'
+                            : 'Không có thùng đồ để mất.'}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {canDismiss ? (
+              <button
+                onClick={() => {
+                  if (dismissedRef.current) return;
+                  dismissedRef.current = true;
+                  onDismiss();
+                }}
+                className="comic-btn comic-shadow-sm w-full py-2 sm:py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm border-2 border-[#12152c] cursor-pointer tabular-nums"
+              >
+                {reveal.remainingQueueCount > 0
+                  ? `Tiếp tục (còn ${reveal.remainingQueueCount} lá · ${secondsLeft}s)`
+                  : `Xác nhận tiếp tục (${secondsLeft}s)`}
+              </button>
+            ) : (
+              <div className="w-full py-2 rounded-xl bg-white/10 text-center text-[11px] sm:text-xs font-bold text-indigo-100 tabular-nums">
+                Đang chờ {waitingForName}… (tự đóng sau {secondsLeft}s)
+              </div>
+            )}
+          </div>
+
+          {/* Smooth 5s auto-close progress bar */}
+          <div className="h-1.5 w-full bg-white/10 shrink-0">
+            <div
+              className="h-full bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 transition-[width] duration-100 ease-linear"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ModalsOverlay({
   game,
@@ -100,81 +238,16 @@ export function ModalsOverlay({
 
   // 2. Comet Strike Dramatic Reveal
   if (game.activeCometReveal) {
-    const rev = game.activeCometReveal;
+    const canDismiss = Boolean(
+      canActAsCurrent || (currentPlayer.isBot && (!isOnline || Boolean(isRoomHost)))
+    );
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-        <div className="w-full max-w-md bg-[#1f1b38] text-white rounded-3xl border-[3px] border-amber-400 comic-shadow overflow-hidden animate-pop-in">
-          <div className="relative h-56 w-full overflow-hidden border-b-[3px] border-[#12152c]">
-            <img
-              src={COMET_CARD_ART}
-              alt="Sao chổi lao xuống Shop"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background: 'linear-gradient(180deg, transparent 20%, rgba(31,27,56,0.96) 100%)',
-              }}
-            />
-            <div className="absolute bottom-3 inset-x-5">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
-                <Flame className="w-4 h-4" />
-                SỰ KIỆN SAO CHỔI
-              </div>
-              <h3 className="font-display font-extrabold text-2xl text-white leading-tight">
-                {rev.shopName}
-              </h3>
-            </div>
-          </div>
-
-          <div className="p-5 space-y-3">
-            <p className="text-sm text-amber-100/90 italic">{rev.card.flavor}</p>
-
-            {rev.wasProtectedByCard ? (
-              <div className="p-3.5 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-100 text-sm font-semibold">
-                Mái vòm bảo vệ đã chặn đứng thiên thạch! {rev.shopName} vẫn an toàn.
-              </div>
-            ) : (
-              <div className="p-3.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-100 text-sm space-y-1">
-                <div className="font-bold">Shop đã bị phá hủy vĩnh viễn!</div>
-                <div className="tabular-nums">
-                  Số thùng đồ trong Shop bị loại bỏ: <strong>{rev.cratesDestroyed}</strong>
-                </div>
-                {rev.affectedPlayers.length > 0 && (
-                  <div className="pt-1 border-t border-rose-300/20 text-xs space-y-0.5">
-                    {rev.affectedPlayers.map((ap) => (
-                      <div key={ap.playerId}>
-                        • {ap.name}:{' '}
-                        {ap.blocked
-                          ? 'Được khiên/thẻ xanh bảo vệ!'
-                          : ap.lostCrate
-                            ? 'Mất 1 thùng đồ!'
-                            : 'Không có thùng đồ để mất.'}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {canActAsCurrent || (currentPlayer.isBot && isRoomHost) ? (
-              <button
-                onClick={onDismissComet}
-                className="comic-btn comic-shadow-sm w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm border-2 border-[#12152c] cursor-pointer"
-              >
-                {rev.remainingQueueCount > 0
-                  ? `Tiếp tục (còn ${rev.remainingQueueCount} lá Sao Chổi)`
-                  : 'Xác nhận tiếp tục'}
-              </button>
-            ) : (
-              <div className="w-full py-2.5 rounded-xl bg-white/10 text-center text-xs font-bold text-indigo-100">
-                Đang chờ {currentPlayer.name} xác nhận…
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <CometRevealModal
+        reveal={game.activeCometReveal}
+        canDismiss={canDismiss}
+        waitingForName={currentPlayer.name}
+        onDismiss={onDismissComet}
+      />
     );
   }
 

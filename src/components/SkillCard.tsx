@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ZODIAC_MAP } from '../data/zodiacs';
 import { PlayerState } from '../types/game';
@@ -26,68 +26,6 @@ export function SkillCard({
   const interactive = !isUsed && canActivate;
 
   const [hovered, setHovered] = useState(false);
-  const [dragPos, setDragPos] = useState<{
-    x: number;
-    y: number;
-    startX: number;
-    startY: number;
-    moved: boolean;
-  } | null>(null);
-  const dragRef = useRef<typeof dragPos>(null);
-  dragRef.current = dragPos;
-
-  useEffect(() => {
-    if (!dragPos) return;
-
-    const handleMove = (e: PointerEvent) => {
-      const cur = dragRef.current;
-      if (!cur) return;
-      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
-      setDragPos({
-        ...cur,
-        x: e.clientX,
-        y: e.clientY,
-        moved: cur.moved || dist > 10,
-      });
-    };
-
-    const handleUp = (e: PointerEvent) => {
-      const cur = dragRef.current;
-      setDragPos(null);
-      if (!cur) return;
-      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
-      // Nhấn nhanh hoặc kéo lên phía bàn cờ → kích hoạt kỹ năng
-      if (dist <= 10 || e.clientY < cur.startY - 60) {
-        onActivateSkill();
-      }
-    };
-
-    const handleCancel = () => setDragPos(null);
-
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleCancel);
-    window.addEventListener('blur', handleCancel);
-    return () => {
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleCancel);
-      window.removeEventListener('blur', handleCancel);
-    };
-  }, [dragPos !== null, onActivateSkill]);
-
-  const handlePointerDown = (e: React.PointerEvent) => {
-    if (!interactive) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.preventDefault();
-    setDragPos({
-      x: e.clientX,
-      y: e.clientY,
-      startX: e.clientX,
-      startY: e.clientY,
-      moved: false,
-    });
-  };
 
   const timingShort = zodiac.skillTiming === 'ANYTIME' ? 'MỌI LÚC' : 'LƯỢT';
   const timingLong =
@@ -98,10 +36,12 @@ export function SkillCard({
       <div
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        onPointerDown={handlePointerDown}
+        onClick={() => {
+          if (interactive) onActivateSkill();
+        }}
         style={{
           transform:
-            hovered && interactive && !dragPos
+            hovered && interactive
               ? 'translateY(-10px) scale(1.06)'
               : 'translateY(0) scale(1)',
           transition:
@@ -110,15 +50,15 @@ export function SkillCard({
           zIndex: hovered ? 60 : 22,
           opacity: isUsed ? 0.72 : interactive ? 1 : 0.62,
         }}
-        className={`no-touch-action relative w-[86px] sm:w-[104px] xl:w-[116px] h-[94px] sm:h-[110px] xl:h-[124px] rounded-xl overflow-visible border-[2.5px] shrink-0 select-none flex flex-col text-slate-900 bg-[#faf5ff] ${
+        className={`relative w-[86px] sm:w-[104px] xl:w-[116px] h-[94px] sm:h-[110px] xl:h-[124px] rounded-xl overflow-visible border-[2.5px] shrink-0 select-none flex flex-col text-slate-900 bg-[#faf5ff] ${
           isUsed
             ? 'border-slate-500 cursor-not-allowed'
             : justRestored
               ? 'border-emerald-500 animate-skill-restore-flash cursor-pointer'
               : interactive
                 ? hovered
-                  ? 'border-[#7c3aed] cursor-grab shadow-[0_10px_20px_rgba(124,58,237,0.55)] ring-2 ring-amber-300'
-                  : 'border-[#7c3aed] cursor-grab comic-shadow-sm skill-ready-glow'
+                  ? 'border-[#7c3aed] cursor-pointer shadow-[0_10px_20px_rgba(124,58,237,0.55)] ring-2 ring-amber-300'
+                  : 'border-[#7c3aed] cursor-pointer comic-shadow-sm skill-ready-glow'
                 : 'border-[#7c3aed]/75 cursor-not-allowed'
         }`}
         aria-disabled={!interactive}
@@ -130,7 +70,6 @@ export function SkillCard({
       >
         {/* Hover full description popover — portaled to body so transform never traps fixed positioning */}
         {hovered &&
-          !dragPos &&
           typeof document !== 'undefined' &&
           createPortal(
             <div className="pointer-events-none fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] border-[#7c3aed] bg-[#faf5ff] shadow-2xl text-left text-slate-900">
@@ -186,7 +125,7 @@ export function SkillCard({
                   : isArmed
                     ? 'Đang kích hoạt hiệu ứng chờ.'
                     : interactive
-                      ? 'Nhấn hoặc kéo lên bàn cờ để kích hoạt!'
+                      ? 'Nhấn vào thẻ để kích hoạt kỹ năng!'
                       : 'Chưa thể kích hoạt ở pha hiện tại.'}
               </div>
             </div>,
@@ -235,7 +174,7 @@ export function SkillCard({
                   : isUsed
                     ? 'Đã sử dụng'
                     : interactive
-                      ? 'Kéo / Dùng'
+                      ? 'Nhấn để dùng'
                       : 'Chưa dùng được'}
               </span>
             </div>
@@ -254,23 +193,6 @@ export function SkillCard({
           </div>
         )}
       </div>
-
-      {/* Floating drag preview — matches Equipment Card drag badge */}
-      {dragPos && dragPos.moved && (
-        <div className="fixed inset-0 z-[100] pointer-events-none">
-          <div
-            className="absolute -translate-x-1/2 -translate-y-1/2 w-[156px] rounded-2xl border-[3px] border-[#7c3aed] bg-[#faf5ff] text-slate-900 p-2.5 shadow-2xl"
-            style={{ left: dragPos.x, top: dragPos.y - 10 }}
-          >
-            <div className="font-display font-extrabold text-xs leading-tight text-[#1d2142]">
-              {zodiac.skillName}
-            </div>
-            <div className="text-[10px] font-bold text-purple-700 mt-1">
-              {dragPos.y < dragPos.startY - 60 ? 'Thả để kích hoạt!' : 'Kéo lên bàn cờ để dùng'}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }
