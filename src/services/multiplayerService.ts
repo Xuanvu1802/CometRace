@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { BOT_DEFAULT_NAMES } from '../game/BotAI';
 import { createInitialGameState } from '../game/engine';
+import { shuffleArray } from '../data/equipmentCards';
 import { PAWN_COLORS, ZODIACS } from '../data/zodiacs';
 import {
   BotDifficulty,
@@ -396,7 +397,10 @@ export async function startMultiplayerMatch(
     });
   }
 
-  const initialState = createInitialGameState(drafts, {
+  // Ngẫu nhiên thứ tự lượt chơi & người đi trước cho chế độ online
+  const randomizedDrafts = shuffleArray(drafts);
+
+  const initialState = createInitialGameState(randomizedDrafts, {
     ...settings,
     allowDuplicateZodiacs: room.allowDuplicateZodiacs,
     privacyGuard: false, // Online players only see their own hands!

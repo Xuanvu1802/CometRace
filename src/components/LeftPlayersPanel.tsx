@@ -110,7 +110,7 @@ export function LeftPlayersPanel({ game }: LeftPlayersPanelProps) {
         <div className="rounded-xl bg-[#191d3b] p-2">
           <div className="text-[10px] text-indigo-300">Shop còn sống</div>
           <div className="font-mono-num font-bold text-base text-emerald-300">
-            {game.shops.filter((s) => !s.destroyed).length}/20
+            {game.shops.filter((s) => !s.destroyed).length}/{game.shops.length}
           </div>
         </div>
         <div className="rounded-xl bg-[#191d3b] p-2">

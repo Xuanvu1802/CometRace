@@ -966,8 +966,8 @@ function resolveLandingTile(state: GameState, player: PlayerState, enteredViaMov
   state.canCollectCurrentShop = false;
 
   if (node.type === 'SHOP') {
-    // Chức năng đặc biệt của Siêu Thị Vàng (shop_14): được chọn 1 thùng hàng từ bất kỳ cửa hàng nào trên bản đồ
-    if (node.shopId === 'shop_14') {
+    // Chức năng đặc biệt của Siêu Thị Vàng (ô r-4): được chọn 1 thùng hàng từ bất kỳ cửa hàng nào trên bản đồ
+    if (node.id === 'r-4') {
       if ((player.noCollectTurns ?? 0) > 0) {
         state.logs = [
           makeLog(state.round, `CÚP ĐIỆN! ${player.name} bị cấm lấy thùng hàng tại Siêu Thị Vàng trong lượt này!`, 'ACTION'),
@@ -3991,4 +3991,117 @@ export function playEquipmentCardWithTarget(
 
   return afterPlay;
 }
+
+/**
+ * Loại người chơi đã thoát phòng khỏi ván đấu online đang diễn ra.
+ */
+export function removePlayerFromMatch(prevState: GameState, leftUid: string): GameState {
+  const removeIdx = prevState.players.findIndex((p) => p.uid === leftUid);
+  if (removeIdx === -1) return prevState;
+
+  const state = cloneState(prevState);
+  const [removed] = state.players.splice(removeIdx, 1);
+  if (!removed) return prevState;
+
+  state.logs = [
+    makeLog(
+      state.round,
+      `${removed.name} đã thoát phòng và bị loại khỏi trận đấu!`,
+      'COMET'
+    ),
+    ...state.logs,
+  ].slice(0, 60);
+
+  // Hoàn trả thẻ đang cầm về chồng bỏ nếu cần
+  if (removed.hand.length > 0) {
+    state.equipmentDiscard.push(...removed.hand);
+  }
+
+  // Xóa phản ứng hoặc chọn mục tiêu liên quan đến người vừa thoát
+  if (state.pendingReaction?.defenderPlayerId === removed.id) {
+    state.pendingReaction = null;
+  }
+  if (state.controlledMoverPlayerId === removed.id) {
+    state.controlledMoverPlayerId = null;
+  }
+  if (state.pendingSelection) {
+    const sel = state.pendingSelection;
+    if (removeIdx === prevState.currentPlayerIndex || sel.pendingTargetPlayerId === removed.id) {
+      state.pendingSelection = null;
+    } else if (sel.validPlayerIds?.includes(removed.id)) {
+      const remainingIds = sel.validPlayerIds.filter((id) => id !== removed.id);
+      if (remainingIds.length === 0) {
+        state.pendingSelection = null;
+      } else {
+        state.pendingSelection = { ...sel, validPlayerIds: remainingIds };
+      }
+    }
+  }
+
+  if (state.players.length === 0) {
+    state.phase = 'GAME_OVER';
+    state.winnerIds = [];
+    state.currentPlayerIndex = 0;
+    state.cometHolderIndex = 0;
+    return state;
+  }
+
+  // Điều chỉnh chỉ số người giữ Sao Chổi & lượt hiện tại
+  if (removeIdx < state.cometHolderIndex) {
+    state.cometHolderIndex = Math.max(0, state.cometHolderIndex - 1);
+  } else if (state.cometHolderIndex >= state.players.length) {
+    state.cometHolderIndex = 0;
+  }
+
+  const wasCurrentTurn = removeIdx === prevState.currentPlayerIndex;
+  if (removeIdx < state.currentPlayerIndex) {
+    state.currentPlayerIndex -= 1;
+  }
+  if (state.currentPlayerIndex >= state.players.length) {
+    state.currentPlayerIndex = 0;
+  }
+
+  // Nếu chỉ còn 1 người chơi duy nhất (không tính trường hợp đã thắng sẵn) → kết thúc trận đấu
+  const remainingActive = state.players.filter((p) => !p.eliminatedInTiebreaker);
+  if (state.phase !== 'GAME_OVER' && remainingActive.length <= 1) {
+    state.phase = 'GAME_OVER';
+    state.winnerIds = remainingActive.map((p) => p.id);
+    state.pendingSelection = null;
+    state.pendingReaction = null;
+    state.turnDeadlineMs = undefined;
+    if (remainingActive[0]) {
+      state.logs = [
+        makeLog(
+          state.round,
+          `${remainingActive[0].name} chiến thắng do các đối thủ đã rời phòng!`,
+          'WIN'
+        ),
+        ...state.logs,
+      ].slice(0, 60);
+    }
+    return state;
+  }
+
+  // Nếu người vừa thoát đang giữ lượt → chuyển ngay sang lượt người kế tiếp
+  if (wasCurrentTurn && state.phase !== 'GAME_OVER' && state.phase !== 'TIEBREAKER_INTRO') {
+    const nextPlayer = state.players[state.currentPlayerIndex];
+    nextPlayer.hasDrawnThisTurn = false;
+    nextPlayer.hasRolledThisTurn = false;
+    nextPlayer.hasMovedThisTurn = false;
+    state.phase = 'DRAW';
+    state.diceValue = null;
+    state.remainingSteps = 0;
+    state.extraRollQueued = false;
+    state.shopBoomRollPending = false;
+    state.movePath = [nextPlayer.nodeId];
+    state.turnDeadlineMs = nextTurnDeadline(state);
+    state.logs = [
+      makeLog(state.round, `Chuyển lượt sang ${nextPlayer.name}!`, 'INFO'),
+      ...state.logs,
+    ].slice(0, 60);
+  }
+
+  return state;
+}
+
 

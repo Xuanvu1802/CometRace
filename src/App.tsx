@@ -54,6 +54,7 @@ import {
   matchDirectionalChoice,
   movePlayerToNode,
   playEquipmentCardWithTarget,
+  removePlayerFromMatch,
   resolvePendingSelection,
   resolveReaction,
   startTiebreakerRound,
@@ -63,9 +64,11 @@ import {
 import {
   getOrCreateGuestIdentity,
   isValidRoomCodeFormat,
+  leaveRoom,
   normalizeRoomCode,
   pushGameState,
   subscribeMatchState,
+  subscribeRoom,
 } from './services/multiplayerService';
 import {
   AutoCollectEvent,
@@ -174,6 +177,7 @@ export default function App() {
   const settingsRef = useRef<GameSettings>(settings);
   const onlineMatchVersionRef = useRef<number>(0);
   const hasLoadedOnlineSnapshotRef = useRef<boolean>(false);
+  const prevOnlineMemberUidsRef = useRef<string[]>([]);
 
   gameRef.current = game;
   settingsRef.current = settings;
@@ -626,6 +630,68 @@ export default function App() {
     );
     return unsub;
   }, [onlineRoom, animatePawnPath, triggerAutoCollectFX, triggerSkillRestoreFX, triggerCardTileAlert, pushNotice]);
+
+  // Theo dõi thành viên phòng online trong trận: nếu ai thoát phòng thì thông báo & loại khỏi trận ngay
+  useEffect(() => {
+    if (!onlineRoom || screen !== 'PLAYING') {
+      prevOnlineMemberUidsRef.current = onlineRoom?.memberUids ?? [];
+      return;
+    }
+    const roomCode = onlineRoom.code;
+    const unsubRoom = subscribeRoom(
+      roomCode,
+      (nextRoom) => {
+        if (!nextRoom) {
+          pushNotice('Phòng chơi đã đóng!', 'RED');
+          setOnlineRoom(null);
+          setGame(null);
+          onlineMatchVersionRef.current = 0;
+          hasLoadedOnlineSnapshotRef.current = false;
+          prevOnlineMemberUidsRef.current = [];
+          setScreen('MENU');
+          return;
+        }
+
+        const latestGame = gameRef.current;
+        if (nextRoom.status === 'FINISHED' && latestGame?.phase !== 'GAME_OVER') {
+          pushNotice('Chủ phòng đã thoát! Phòng chơi đã kết thúc.', 'RED');
+          setOnlineRoom(null);
+          setGame(null);
+          onlineMatchVersionRef.current = 0;
+          hasLoadedOnlineSnapshotRef.current = false;
+          prevOnlineMemberUidsRef.current = [];
+          setScreen('MENU');
+          return;
+        }
+
+        const prevUids = prevOnlineMemberUidsRef.current;
+        if (prevUids.length > 0) {
+          const leftUids = prevUids.filter(
+            (uid) => uid !== guestUser.uid && !nextRoom.memberUids.includes(uid)
+          );
+          if (leftUids.length > 0) {
+            let nextState = latestGame;
+            for (const leftUid of leftUids) {
+              const departed = nextState?.players.find((p) => p.uid === leftUid);
+              const departedName = departed?.name ?? 'Một người chơi';
+              pushNotice(`${departedName} đã thoát phòng và bị loại khỏi trận!`, 'RED');
+              if (nextRoom.hostUid === guestUser.uid && nextState && departed) {
+                nextState = removePlayerFromMatch(nextState, leftUid);
+              }
+            }
+            if (nextRoom.hostUid === guestUser.uid && nextState && nextState !== latestGame) {
+              commitGameState(nextState);
+            }
+          }
+        }
+        prevOnlineMemberUidsRef.current = nextRoom.memberUids;
+      },
+      () => {
+        // Handled by match state listener
+      }
+    );
+    return unsubRoom;
+  }, [onlineRoom?.code, screen, guestUser.uid, pushNotice, commitGameState]);
 
   const handleRoomEntered = useCallback((room: MultiplayerRoom) => {
     setOnlineRoom(room);
@@ -1573,10 +1639,12 @@ export default function App() {
     setCardSession(null);
     setBotStatusText(null);
     setGame(null);
-    if (isOnlineMode) {
+    if (isOnlineMode && onlineRoom) {
+      void leaveRoom(onlineRoom.code, guestUser.uid, isRoomHost);
       setOnlineRoom(null);
       onlineMatchVersionRef.current = 0;
       hasLoadedOnlineSnapshotRef.current = false;
+      prevOnlineMemberUidsRef.current = [];
       setScreen('MULTIPLAYER_LOBBY');
     } else {
       setScreen('SETUP');
@@ -1589,10 +1657,12 @@ export default function App() {
     setShowPause(false);
     setCardSession(null);
     setBotStatusText(null);
-    if (isOnlineMode) {
+    if (isOnlineMode && onlineRoom) {
+      void leaveRoom(onlineRoom.code, guestUser.uid, isRoomHost);
       setOnlineRoom(null);
       onlineMatchVersionRef.current = 0;
       hasLoadedOnlineSnapshotRef.current = false;
+      prevOnlineMemberUidsRef.current = [];
       setGame(null);
     }
     setScreen('MENU');

@@ -217,7 +217,7 @@ function getNodeEllipse(node: BoardNode): { rx: number; ry: number } {
 function renderTileRuleBadge(node: BoardNode, rx: number, ry: number, shop?: ShopState) {
   switch (node.type) {
     case 'SHOP': {
-      const isGoldenMall = node.shopId === 'shop_14';
+      const isGoldenMall = node.id === 'r-4';
       return (
         <g pointerEvents="none">
           <ellipse
@@ -865,8 +865,8 @@ export function BoardCanvas({
                   </g>
                 )}
 
-                {/* Uniform-size live crate dock — hidden on Siêu Thị Vàng (shop_14) */}
-                {!shop.destroyed && shop.id !== 'shop_14' && (() => {
+                {/* Uniform-size live crate dock */}
+                {!shop.destroyed && (() => {
                   const totalSlots = Math.max(shop.initialCrates, shop.crates, 1);
                   const isVertical = w <= 78;
                   const useGrid2x2 = !isVertical && totalSlots >= 4 && w < 126;
@@ -1542,12 +1542,12 @@ export function BoardCanvas({
             {hoveredShop ? hoveredShop.name : hoveredNode.label}
           </div>
           <div className="text-[9.5px] sm:text-[10.5px] text-indigo-100/90 mt-0.5 leading-snug">
-            {hoveredShop ? (
-              hoveredShop.id === 'shop_14' ? (
-                <span className="text-amber-200 font-semibold">
-                  Đặc biệt: Đứng tại đây được chọn 1 thùng từ bất kỳ cửa hàng nào còn hàng!
-                </span>
-              ) : hoveredShop.destroyed ? (
+            {hoveredNode.id === 'r-4' ? (
+              <span className="text-amber-200 font-semibold">
+                Đặc biệt: Đứng tại đây được chọn 1 thùng từ bất kỳ cửa hàng nào còn hàng!
+              </span>
+            ) : hoveredShop ? (
+              hoveredShop.destroyed ? (
                 <span className="text-rose-300 font-semibold">Đã bị Sao Chổi phá hủy</span>
               ) : hoveredShop.crates === 0 ? (
                 <span className="text-slate-300 font-semibold">Shop đã hết hàng</span>

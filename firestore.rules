@@ -173,6 +173,20 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             && getAfter(statePath(roomId)).data.phase == 'GAME_OVER'
           )
+          // Action 7: Guest leaves (or is removed) during an active PLAYING match atomically with member delete
+          || (
+            existing().status == 'PLAYING'
+            && incoming().status == 'PLAYING'
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+          )
+          // Action 8: Host closes an active PLAYING match when leaving the room
+          || (
+            existing().status == 'PLAYING'
+            && incoming().status == 'FINISHED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
         );
 
       allow delete: if false;
@@ -210,7 +224,7 @@ service cloud.firestore {
         allow delete: if isValidRoomCode(roomId)
           && isValidId(memberUid)
           && exists(roomPath(roomId))
-          && get(roomPath(roomId)).data.status == 'LOBBY'
+          && get(roomPath(roomId)).data.status in ['LOBBY', 'PLAYING']
           && memberUid != get(roomPath(roomId)).data.hostUid
           && !(memberUid in getAfter(roomPath(roomId)).data.memberUids);
       }
@@ -248,7 +262,9 @@ service cloud.firestore {
           && (
             existing().activeResponderUid == incoming().lastActionBy
             || (existing().activeResponderUid == '' && incoming().lastActionBy == get(roomPath(roomId)).data.hostUid)
+            || (existing().phase == 'COMET_PHASE' && incoming().lastActionBy == get(roomPath(roomId)).data.hostUid)
             || (existing().phase == 'TIEBREAKER_INTRO' && incoming().lastActionBy == get(roomPath(roomId)).data.hostUid)
+            || (incoming().lastActionBy == get(roomPath(roomId)).data.hostUid && incoming().state.players.size() < existing().state.players.size())
           );
 
         allow delete: if false;

@@ -14,7 +14,7 @@ import {
   Users,
   Wifi,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PAWN_COLORS, ZODIAC_MAP, ZODIACS } from '../data/zodiacs';
 import { BOT_DEFAULT_NAMES, BOT_DIFFICULTY_META } from '../game/BotAI';
 import {
@@ -87,7 +87,10 @@ export function MultiplayerLobby({
 
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lobbyNotice, setLobbyNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null);
+  const prevMembersRef = useRef<RoomMember[]>([]);
+  const lobbyNoticeTimerRef = useRef<number | null>(null);
 
   // Load user's existing active rooms (exact doc lookups, no collection scan)
   const refreshMyRooms = useCallback(async () => {
@@ -136,6 +139,19 @@ export function MultiplayerLobby({
     const unsubMembers = subscribeRoomMembers(
       activeRoomCode,
       (nextMembers) => {
+        const prevMembers = prevMembersRef.current;
+        if (prevMembers.length > 0) {
+          const leftMembers = prevMembers.filter(
+            (pm) => pm.uid !== user.uid && !nextMembers.some((nm) => nm.uid === pm.uid)
+          );
+          if (leftMembers.length > 0) {
+            const names = leftMembers.map((m) => m.displayName).join(', ');
+            setLobbyNotice(`${names} đã rời khỏi phòng!`);
+            if (lobbyNoticeTimerRef.current) window.clearTimeout(lobbyNoticeTimerRef.current);
+            lobbyNoticeTimerRef.current = window.setTimeout(() => setLobbyNotice(null), 3500);
+          }
+        }
+        prevMembersRef.current = nextMembers;
         setMembers(nextMembers);
         const me = nextMembers.find((m) => m.uid === user.uid);
         if (me) {
@@ -152,6 +168,8 @@ export function MultiplayerLobby({
     return () => {
       unsubRoom();
       unsubMembers();
+      if (lobbyNoticeTimerRef.current) window.clearTimeout(lobbyNoticeTimerRef.current);
+      prevMembersRef.current = [];
     };
   }, [activeRoomCode, user, onMatchStarted]);
 
@@ -491,29 +509,6 @@ export function MultiplayerLobby({
               />
             </label>
 
-            <div>
-              <div className="text-xs font-bold text-indigo-100 mb-2">Chọn nhanh nhân vật ban đầu</div>
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                {ZODIACS.map((z) => (
-                  <button
-                    key={z.id}
-                    onClick={() => {
-                      setSelectedZodiac(z.id);
-                      setSelectedColor(z.color);
-                    }}
-                    className={`p-1.5 rounded-xl border-2 flex flex-col items-center gap-1 cursor-pointer transition-all ${
-                      selectedZodiac === z.id
-                        ? 'bg-[#313a72] border-amber-400'
-                        : 'bg-[#191e3b] border-[#0d1022] hover:bg-[#282f59]'
-                    }`}
-                  >
-                    <ZodiacAvatar zodiacId={z.id} size="xs" ringColor={z.color} />
-                    <span className="text-[10px] font-bold truncate w-full text-center">{z.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <button
               disabled={busy}
               onClick={handleCreateRoom}
@@ -654,6 +649,11 @@ export function MultiplayerLobby({
         {errorMsg && (
           <div className="lg:col-span-12 p-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-100 text-sm font-semibold">
             {errorMsg}
+          </div>
+        )}
+        {lobbyNotice && (
+          <div className="lg:col-span-12 p-3 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-100 text-sm font-bold animate-pop-in">
+            {lobbyNotice}
           </div>
         )}
 

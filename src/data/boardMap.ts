@@ -20,7 +20,7 @@ import { BoardEdge, BoardNode, NodeType, ShopState } from '../types/game';
  * - Phóng to toàn bộ 20 đảo Shop phủ kín các khoảng trống trên bản đồ.
  * - Khuôn viên TRƯỜNG HỌC (school-0) & Ô TỐT NGHIỆP (m-mid-g) ở trung tâm bản đồ
  *   (cho phép nhiều người chơi đứng chung không đẩy/cướp thùng).
- * - Tổng: 20 Shop tiếp tế, 32 thùng đồ (3×3 + 6×2 + 11×1).
+ * - Tổng: 19 Shop tiếp tế, 32 thùng đồ (3×3 + 6×2 + 10×1 — không tính ô đặc biệt Siêu Thị Vàng r-4).
  */
 
 export interface ShopBlueprint {
@@ -154,13 +154,6 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
     x: 801, y: 378, islandW: 62, islandH: 129,
     stubNodeIds: ['c-4'], stubColor: '#6b4c3b',
   },
-  {
-    id: 'shop_14', name: 'Siêu Thị Vàng', shortName: 'SIÊU THỊ',
-    initialCrates: 0, accentColor: '#EAB308', padColor: '#FDE68A',
-    category: 'Trung tâm', nodeId: 'r-4', entryNodeIds: ['r-4'], theme: 'mall',
-    x: 1005, y: 367, islandW: 123, islandH: 141,
-    stubNodeIds: ['r-4'], stubColor: '#f59e0b',
-  },
 
   // === HÀNG 4 (Trên cùng) ===
   {
@@ -271,7 +264,7 @@ const RAW_NODES: RawNodeDef[] = [
   { id: 'r-1', label: 'Vô trường', type: 'SKIP_TURN', x: 1091, y: 121, rx: 32, ry: 22.5, ring: 'OUTER' },
   { id: 'r-2', label: 'Kho Văn Phòng', type: 'SHOP', x: 1093, y: 203, rx: 31, ry: 22, ring: 'OUTER', tint: '#a7c4b5', shopId: 'shop_20' },
   { id: 'r-3', label: 'Stop 1 lượt', type: 'SKIP_TURN', x: 1099, y: 282, rx: 33.5, ry: 24.5, ring: 'OUTER' },
-  { id: 'r-4', label: 'Siêu Thị Vàng', type: 'SHOP', x: 1107, y: 366, rx: 30.5, ry: 23, ring: 'OUTER', tint: '#f59e0b', shopId: 'shop_14' },
+  { id: 'r-4', label: 'Siêu Thị Vàng', type: 'SHOP', x: 1107, y: 366, rx: 30.5, ry: 23, ring: 'OUTER', tint: '#f59e0b' },
   { id: 'r-5', label: '-1 Thẻ', type: 'CARD_DROP', x: 1114, y: 454, rx: 31.5, ry: 24.5, ring: 'OUTER' },
   { id: 'r-6', label: 'Hồi phục KN', type: 'SKILL_RESTORE', x: 1120, y: 540, rx: 33, ry: 26, ring: 'OUTER' },
   { id: 'r-7', label: '-1 Thùng', type: 'LOSE_CRATE', x: 1126, y: 639, rx: 33.5, ry: 27, ring: 'OUTER' },
@@ -471,12 +464,8 @@ export function clampTotalCrates(value?: number): number {
 }
 
 export function createInitialShops(targetTotal?: number): ShopState[] {
-  // Siêu Thị Vàng (shop_14) never holds crates directly — players landing there pick 1 crate from any other stocked shop.
-  const NO_CRATE_SHOP_ID = 'shop_14';
-  const eligibleIndices = SHOP_BLUEPRINTS.map((bp, idx) => ({ bp, idx }))
-    .filter(({ bp }) => bp.id !== NO_CRATE_SHOP_ID)
-    .map(({ idx }) => idx);
-  const counts = SHOP_BLUEPRINTS.map((bp) => (bp.id === NO_CRATE_SHOP_ID ? 0 : bp.initialCrates));
+  const eligibleIndices = SHOP_BLUEPRINTS.map((_, idx) => idx);
+  const counts = SHOP_BLUEPRINTS.map((bp) => bp.initialCrates);
   const defaultSum = counts.reduce((sum, n) => sum + n, 0);
   const target = clampTotalCrates(targetTotal);
 

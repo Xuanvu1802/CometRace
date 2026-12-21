@@ -11,7 +11,7 @@ const FLAVORS = [
 ];
 
 /**
- * Bộ bài Sao Chổi gồm đúng 20 lá, mỗi lá tương ứng 1 Shop trên bản đồ.
+ * Bộ bài Sao Chổi gồm đúng 19 lá, mỗi lá tương ứng 1 Shop trên bản đồ (không gồm ô đặc biệt Siêu Thị Vàng).
  */
 export function createCometDeck(): CometCard[] {
   const shops = createInitialShops();
