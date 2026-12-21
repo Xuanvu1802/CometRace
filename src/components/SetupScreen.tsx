@@ -15,7 +15,7 @@ interface SetupScreenProps {
 
 const DEFAULT_NAMES = ['Minh An', 'Gia Huy', 'Bảo Trâm', 'Thảo Vy', 'Khánh Duy', 'Ngọc Mai'];
 const DIFFICULTIES: BotDifficulty[] = ['EASY', 'NORMAL', 'HARD'];
-const TOTAL_CRATE_OPTIONS: TotalCratesOption[] = [20, 25, 30];
+const TOTAL_CRATE_OPTIONS: TotalCratesOption[] = [20, 32];
 const TURN_DURATION_OPTIONS: TurnDurationOption[] = [15, 30, 60];
 
 function createDefaultDrafts(
@@ -47,6 +47,34 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
   );
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [genderFilter, setGenderFilter] = useState<'ALL' | 'MALE' | 'FEMALE'>('ALL');
+  const currentTotalCrates = settings.totalCrates ?? 32;
+  const isCustomCratesActive = !TOTAL_CRATE_OPTIONS.includes(currentTotalCrates);
+  const [customCratesText, setCustomCratesText] = useState<string>(
+    isCustomCratesActive ? String(currentTotalCrates) : ''
+  );
+  const [customCratesError, setCustomCratesError] = useState<string | null>(null);
+
+  const handleSelectPresetCrates = (count: number) => {
+    setCustomCratesError(null);
+    setCustomCratesText('');
+    onUpdateSettings({ ...settings, totalCrates: count });
+  };
+
+  const handleCustomCratesChange = (raw: string) => {
+    const cleaned = raw.replace(/[^\d]/g, '').slice(0, 2);
+    setCustomCratesText(cleaned);
+    if (!cleaned) {
+      setCustomCratesError(null);
+      return;
+    }
+    const parsed = Number(cleaned);
+    if (!Number.isInteger(parsed) || parsed < 19 || parsed > 65) {
+      setCustomCratesError('Nhập số từ 19 đến 65');
+      return;
+    }
+    setCustomCratesError(null);
+    onUpdateSettings({ ...settings, totalCrates: parsed });
+  };
 
   const botCount = drafts.filter((d) => d.isBot).length;
   const humanCount = drafts.length - botCount;
@@ -383,17 +411,17 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                     Tổng số lượng thùng
                   </span>
                   <span className="text-[11px] font-mono-num font-bold text-orange-200">
-                    {settings.totalCrates ?? 30} thùng
+                    {currentTotalCrates} thùng
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {TOTAL_CRATE_OPTIONS.map((count) => {
-                    const selected = (settings.totalCrates ?? 30) === count;
+                    const selected = currentTotalCrates === count && !customCratesError;
                     return (
                       <button
                         key={count}
                         type="button"
-                        onClick={() => onUpdateSettings({ ...settings, totalCrates: count })}
+                        onClick={() => handleSelectPresetCrates(count)}
                         className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
                           selected
                             ? 'bg-orange-400 text-slate-950 border-[#12152c]'
@@ -404,7 +432,31 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                       </button>
                     );
                   })}
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={customCratesText}
+                    onChange={(e) => handleCustomCratesChange(e.target.value)}
+                    placeholder="19–65"
+                    aria-label="Nhập tổng số lượng thùng tùy chỉnh từ 19 đến 65"
+                    className={`w-full px-2 py-1.5 rounded-xl text-center font-display font-extrabold text-sm border-2 tabular-nums focus:outline-none transition-colors ${
+                      customCratesError
+                        ? 'bg-rose-950/60 text-rose-100 border-rose-400 placeholder:text-rose-300/70'
+                        : isCustomCratesActive && customCratesText
+                          ? 'bg-orange-400 text-slate-950 border-[#12152c] placeholder:text-slate-800/60'
+                          : 'bg-[#1b2040] text-orange-100 border-[#12152c] placeholder:text-indigo-300/50 focus:border-orange-400'
+                    }`}
+                  />
                 </div>
+                {customCratesError ? (
+                  <p className="text-[10.5px] text-rose-300 font-semibold mt-1 leading-snug">
+                    {customCratesError}
+                  </p>
+                ) : (
+                  <p className="text-[10.5px] text-indigo-200/70 mt-1 leading-snug">
+                    Chọn nhanh 20, 32 hoặc nhập số từ 19 đến 65.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -436,6 +488,9 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                     );
                   })}
                 </div>
+                <p className="text-[10.5px] text-sky-200/75 mt-1 leading-snug">
+                  Tự động cộng thêm +5s khi di chuyển · +10s khi dùng thẻ hoặc kỹ năng.
+                </p>
               </div>
             </div>
           </div>
@@ -544,7 +599,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
           )}
 
           <button
-            disabled={hasDuplicateZodiacs}
+            disabled={hasDuplicateZodiacs || Boolean(customCratesError)}
             onClick={() => onStartGame(drafts)}
             className="comic-btn comic-shadow mt-auto w-full flex items-center justify-center gap-2.5 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold text-lg border-2 border-[#12152c] cursor-pointer"
           >

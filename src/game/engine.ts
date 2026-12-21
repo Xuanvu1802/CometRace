@@ -21,6 +21,8 @@ import {
 export const MAX_HAND_SIZE = 6;
 export const STARTING_HAND_SIZE = 3;
 export const TURN_DURATION_SECONDS = 60;
+export const MOVE_TIME_BONUS_SECONDS = 5;
+export const CARD_OR_SKILL_TIME_BONUS_SECONDS = 10;
 
 export function getTurnDurationSeconds(state?: Pick<GameState, 'settings'> | null): number {
   const val = state?.settings?.turnDurationSeconds;
@@ -30,6 +32,15 @@ export function getTurnDurationSeconds(state?: Pick<GameState, 'settings'> | nul
 
 function nextTurnDeadline(state?: Pick<GameState, 'settings'> | null): number {
   return Date.now() + getTurnDurationSeconds(state) * 1000;
+}
+
+function extendTurnDeadline(state: GameState, bonusSeconds: number): void {
+  if (state.phase === 'GAME_OVER' || state.phase === 'TIEBREAKER_INTRO' || bonusSeconds <= 0) return;
+  const base =
+    typeof state.turnDeadlineMs === 'number' && Number.isFinite(state.turnDeadlineMs)
+      ? Math.max(state.turnDeadlineMs, Date.now())
+      : Date.now() + getTurnDurationSeconds(state) * 1000;
+  state.turnDeadlineMs = base + bonusSeconds * 1000;
 }
 
 function nowTime(): string {
@@ -75,7 +86,7 @@ export function createInitialGameState(
   drafts: SetupPlayerDraft[],
   settings: GameSettings
 ): GameState {
-  const shops = createInitialShops(settings.totalCrates ?? 30);
+  const shops = createInitialShops(settings.totalCrates ?? 32);
   const equipmentDeck = createEquipmentDeck();
   const cometDeck = createCometDeck();
 
@@ -493,6 +504,10 @@ export function drawTurnCard(prevState: GameState): GameState {
  * Bước 2: Gieo xúc xắc (hoặc xử lý bị Dừng 1 lượt / Nổ Shop).
  */
 export function applyDiceRoll(prevState: GameState, forcedValue?: number): GameState {
+  const curPlayer = prevState.players[prevState.currentPlayerIndex];
+  if ((prevState.phase === 'DRAW' || !curPlayer.hasDrawnThisTurn) && !prevState.shopBoomRollPending) {
+    return prevState;
+  }
   const state = cloneState(prevState);
   const player = state.players[state.currentPlayerIndex];
   const baseForced = forcedValue ?? player.forcedDiceNext ?? undefined;
@@ -638,17 +653,39 @@ function executeChainPush(
   state: GameState,
   pusher: PlayerState,
   impactNodeId: string,
-  fromNodeId: string
-): void {
+  fromNodeId: string,
+  chosenFirstDir?: string,
+  pendingTileAfter = false
+): boolean {
   // Ô Tốt nghiệp và Trường học cho phép nhiều nhân vật đứng chung — không đẩy quân!
   const impactNode = BOARD_NODE_MAP[impactNodeId];
   if (impactNode?.type === 'GRADUATION' || impactNode?.type === 'SCHOOL') {
-    return;
+    return false;
   }
   const initialTargets = state.players.filter(
     (p) => p.id !== pusher.id && !p.eliminatedInTiebreaker && p.nodeId === impactNodeId
   );
-  if (initialTargets.length === 0) return;
+  if (initialTargets.length === 0) return false;
+
+  // Cho phép người đá tự chọn hướng văng khi có từ 2 hướng kề trở lên
+  if (!chosenFirstDir && !state.pendingSelection && !pusher.isBot) {
+    const allNb = ADJACENCY_MAP[impactNodeId] || [];
+    const nonBackNb = allNb.filter((nb) => nb !== fromNodeId);
+    const candidates = nonBackNb.length > 0 ? nonBackNb : allNb;
+    if (candidates.length >= 2) {
+      const victimNames = initialTargets.map((p) => p.name).join(', ');
+      state.pendingSelection = {
+        kind: 'TARGET_KICK_DIRECTION',
+        title: `Chọn hướng văng cho ${victimNames}`,
+        subtitle: `Chọn 1 ô kế tiếp để đá văng ${victimNames} tới.`,
+        pendingTargetPlayerId: pusher.id,
+        pendingTileNodeId: pendingTileAfter ? impactNodeId : undefined,
+        pendingFromNodeId: fromNodeId,
+        validNodeIds: candidates,
+      };
+      return true;
+    }
+  }
 
   const visitedNodes = new Set<string>([impactNodeId, fromNodeId]);
   const pushedOrder: PlayerState[] = [];
@@ -679,10 +716,17 @@ function executeChainPush(
           p.nodeId === nodeId
       );
 
-    let chosenNode = candidateList.find((nb) => {
-      const shop = getActiveShopAtNode(state, nb);
-      return !visitedNodes.has(nb) && getOccupants(nb).length === 0 && !(shop && shop.destroyed);
-    });
+    let chosenNode: string | undefined;
+    if (chosenFirstDir && item.curNodeId === impactNodeId && allNeighbors.includes(chosenFirstDir)) {
+      chosenNode = chosenFirstDir;
+    }
+
+    if (!chosenNode) {
+      chosenNode = candidateList.find((nb) => {
+        const shop = getActiveShopAtNode(state, nb);
+        return !visitedNodes.has(nb) && getOccupants(nb).length === 0 && !(shop && shop.destroyed);
+      });
+    }
 
     if (!chosenNode) {
       chosenNode = candidateList.find((nb) => !visitedNodes.has(nb) && getOccupants(nb).length === 0);
@@ -711,7 +755,7 @@ function executeChainPush(
     }
   }
 
-  if (pushedOrder.length === 0) return;
+  if (pushedOrder.length === 0) return false;
 
   pusher.stats.pushesPerformed += 1;
   const lastVictim = pushedOrder[pushedOrder.length - 1];
@@ -778,6 +822,7 @@ function executeChainPush(
     victimNames: pushedOrder.map((p) => p.name),
     stoleFrom,
   };
+  return false;
 }
 
 /**
@@ -921,6 +966,41 @@ function resolveLandingTile(state: GameState, player: PlayerState, enteredViaMov
   state.canCollectCurrentShop = false;
 
   if (node.type === 'SHOP') {
+    // Chức năng đặc biệt của Siêu Thị Vàng (shop_14): được chọn 1 thùng hàng từ bất kỳ cửa hàng nào trên bản đồ
+    if (node.shopId === 'shop_14') {
+      if ((player.noCollectTurns ?? 0) > 0) {
+        state.logs = [
+          makeLog(state.round, `CÚP ĐIỆN! ${player.name} bị cấm lấy thùng hàng tại Siêu Thị Vàng trong lượt này!`, 'ACTION'),
+          ...state.logs,
+        ].slice(0, 60);
+        state.phase = 'ACTION';
+        return;
+      }
+      const stockedShops = state.shops.filter((s) => !s.destroyed && s.crates > 0);
+      if (stockedShops.length > 0) {
+        state.pendingSelection = {
+          kind: 'TARGET_SHOP_GRAB',
+          title: 'Siêu Thị Vàng — Chọn 1 thùng hàng',
+          subtitle: 'Chọn bất kỳ cửa hàng nào còn hàng trên bản đồ để lấy 1 thùng.',
+          validShopIds: stockedShops.map((s) => s.id),
+        };
+        state.logs = [
+          makeLog(
+            state.round,
+            `${player.name} đứng tại Siêu Thị Vàng — được chọn 1 thùng hàng từ bất kỳ cửa hàng nào trên bản đồ!`,
+            'ACTION'
+          ),
+          ...state.logs,
+        ].slice(0, 60);
+      } else {
+        state.logs = [
+          makeLog(state.round, `${player.name} ghé Siêu Thị Vàng nhưng không còn cửa hàng nào còn hàng!`, 'INFO'),
+          ...state.logs,
+        ].slice(0, 60);
+      }
+      state.phase = 'ACTION';
+      return;
+    }
     autoCollectAtShop(state, player);
     state.phase = 'ACTION';
     return;
@@ -1018,8 +1098,10 @@ function resolveLandingTile(state: GameState, player: PlayerState, enteredViaMov
 
   if (node.type === 'MOVE_FORWARD_3') {
     if (enteredViaMove) {
-      const prevNodeId = getPreviousMoveNodeId(state);
-      const straightPath = computeStraightAheadPath(player.nodeId, prevNodeId, 3);
+      const straightPath =
+        player.nodeId === 'b-4'
+          ? ['b-4', 'b-5', 'b-6', 'b-7']
+          : computeStraightAheadPath(player.nodeId, getPreviousMoveNodeId(state), 3);
       if (straightPath.length < 2) {
         state.remainingSteps = 3;
         state.phase = 'MOVE';
@@ -1043,7 +1125,7 @@ function resolveLandingTile(state: GameState, player: PlayerState, enteredViaMov
       state.logs = [
         makeLog(
           state.round,
-          `${player.name} bước vào ô ĐI 3 Ô! Lao thẳng ${stepsMoved} ô trước mặt tới ${BOARD_NODE_MAP[destNodeId].label}!`,
+          `${player.name} bước vào ô ĐI 3 Ô! Tiến ${stepsMoved} ô tới ${BOARD_NODE_MAP[destNodeId].label}!`,
           'ACTION'
         ),
         ...state.logs,
@@ -1178,6 +1260,7 @@ export function movePlayerToNode(prevState: GameState, targetNodeId: string): Ga
   state.movePath = [...state.movePath, ...choice.path.slice(1)];
   state.lastAutoCollect = null;
   state.lastSkillRestore = null;
+  extendTurnDeadline(state, MOVE_TIME_BONUS_SECONDS);
 
   if (state.remainingSteps === 0 || choice.stopReason === 'DEAD_END') {
     state.remainingSteps = 0;
@@ -1194,8 +1277,12 @@ export function movePlayerToNode(prevState: GameState, targetNodeId: string): Ga
       ),
       ...state.logs,
     ].slice(0, 60);
-    executeChainPush(state, mover, choice.destinationNodeId, impactPrevNodeId);
-    resolveLandingTile(state, mover, true);
+    const pausedForKick = executeChainPush(state, mover, choice.destinationNodeId, impactPrevNodeId, undefined, true);
+    if (!pausedForKick) {
+      resolveLandingTile(state, mover, true);
+    } else {
+      state.phase = 'ACTION';
+    }
 
     // Kỹ năng Nhân Mã Nam (Tốc biến): đổ xí ngầu và di chuyển thêm 1 lần nữa
     const phaseAfterMove = state.phase as GameState['phase'];
@@ -1249,10 +1336,15 @@ export function stopMovingEarly(prevState: GameState): GameState {
   state.controlledMoverPlayerId = null;
   state.lastAutoCollect = null;
   state.lastSkillRestore = null;
+  let pausedForKick = false;
   if (movedThisTurn) {
-    executeChainPush(state, mover, mover.nodeId, prevNodeId);
+    pausedForKick = executeChainPush(state, mover, mover.nodeId, prevNodeId, undefined, true);
   }
-  resolveLandingTile(state, mover, movedThisTurn);
+  if (!pausedForKick) {
+    resolveLandingTile(state, mover, movedThisTurn);
+  } else {
+    state.phase = 'ACTION';
+  }
   const phaseAfterStop = state.phase as GameState['phase'];
   if (
     !isControlledOther &&
@@ -1353,6 +1445,7 @@ export function resolveReaction(
           ...state.logs,
         ].slice(0, 60);
       }
+      extendTurnDeadline(state, CARD_OR_SKILL_TIME_BONUS_SECONDS);
       return checkGameEndCondition(state);
     }
   }
@@ -1444,8 +1537,31 @@ export function resolvePendingSelection(
     if (sel.kind === 'DISCARD_EXCESS' || sel.kind === 'DISCARD_ONE') {
       return state; // Bắt buộc phải bỏ thẻ
     }
+    if (sel.kind === 'TARGET_KICK_DIRECTION') {
+      const fallbackDir = sel.validNodeIds?.[0];
+      const kicker = state.players.find((p) => p.id === sel.pendingTargetPlayerId) ?? player;
+      state.pendingSelection = null;
+      if (fallbackDir) {
+        executeChainPush(state, kicker, kicker.nodeId, sel.pendingFromNodeId ?? kicker.nodeId, fallbackDir, false);
+      }
+      if (sel.pendingTileNodeId && sel.pendingTileNodeId === kicker.nodeId && !state.pendingSelection) {
+        resolveLandingTile(state, kicker, true);
+      }
+      return checkGameEndCondition(state);
+    }
     state.pendingSelection = null;
     return state;
+  }
+
+  if (sel.kind === 'TARGET_KICK_DIRECTION') {
+    if (!sel.validNodeIds?.includes(value)) return state;
+    const kicker = state.players.find((p) => p.id === sel.pendingTargetPlayerId) ?? player;
+    state.pendingSelection = null;
+    executeChainPush(state, kicker, kicker.nodeId, sel.pendingFromNodeId ?? kicker.nodeId, value, false);
+    if (sel.pendingTileNodeId && sel.pendingTileNodeId === kicker.nodeId && !state.pendingSelection) {
+      resolveLandingTile(state, kicker, true);
+    }
+    return checkGameEndCondition(state);
   }
 
   if (sel.kind === 'BUS_STOP') {
@@ -1460,6 +1576,7 @@ export function resolvePendingSelection(
     ].slice(0, 60);
     executeChainPush(state, player, value, prevNode);
     autoCollectAtShop(state, player);
+    extendTurnDeadline(state, MOVE_TIME_BONUS_SECONDS);
     return checkGameEndCondition(state);
   }
 
@@ -1484,6 +1601,7 @@ export function resolvePendingSelection(
     ].slice(0, 60);
     executeChainPush(state, target, value, prevNode);
     autoCollectAtShop(state, target);
+    extendTurnDeadline(state, MOVE_TIME_BONUS_SECONDS);
     return checkGameEndCondition(state);
   }
 
@@ -1639,7 +1757,7 @@ export function resolvePendingSelection(
       ].slice(0, 60);
     } else {
       state.logs = [
-        makeLog(state.round, `HÚC VĂNG! ${target.name} không có thẻ trang bị nào để húc rơi.`, 'SKILL'),
+        makeLog(state.round, `${player.name} dùng "Húc Văng" lên ${target.name} nhưng không có thẻ trang bị để húc rơi.`, 'SKILL'),
         ...state.logs,
       ].slice(0, 60);
     }
@@ -1871,14 +1989,14 @@ export function resolvePendingSelection(
       state.logs = [
         makeLog(
           state.round,
-          `GIĂNG DÂY THỪNG! ${target.name} té sấp mặt và bị HUỶ thẻ "${destroyed.name}"!`,
+          `${player.name} dùng "Giăng Dây Thừng" lên ${target.name} và huỷ thẻ "${destroyed.name}"!`,
           'ACTION'
         ),
         ...state.logs,
       ].slice(0, 60);
     } else {
       state.logs = [
-        makeLog(state.round, `GIĂNG DÂY THỪNG! ${target.name} không có thẻ trang bị nào để huỷ.`, 'INFO'),
+        makeLog(state.round, `${player.name} dùng "Giăng Dây Thừng" lên ${target.name} nhưng không còn thẻ để huỷ.`, 'INFO'),
         ...state.logs,
       ].slice(0, 60);
     }
@@ -1895,7 +2013,7 @@ export function resolvePendingSelection(
     state.logs = [
       makeLog(
         state.round,
-        `NHÀ XÍ VẪY GỌI! ${target.name} bị tiêu chảy và sẽ mất toàn bộ lượt kế tiếp!`,
+        `${player.name} dùng "Nhà Xí Vẫy Gọi" lên ${target.name} — mất toàn bộ lượt kế tiếp!`,
         'ACTION'
       ),
       ...state.logs,
@@ -1941,7 +2059,7 @@ export function resolvePendingSelection(
     target.inSchool = true;
     target.nodeId = 'school-0';
     state.logs = [
-      makeLog(state.round, `ĐÔI BẠN CÙNG TIẾN! ${target.name} bị kéo vào Trường Học ôn bài chung với ${player.name}!`, 'ACTION'),
+      makeLog(state.round, `${player.name} dùng "Đôi Bạn Cùng Tiến" kéo ${target.name} vào Trường Học!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     return state;
@@ -1955,7 +2073,7 @@ export function resolvePendingSelection(
     if (!target) return state;
     target.noCollectTurns = 1;
     state.logs = [
-      makeLog(state.round, `CÚP ĐIỆN! ${target.name} bị cấm lấy thùng hàng tại shop trong 1 lượt!`, 'ACTION'),
+      makeLog(state.round, `${player.name} dùng "Cúp Điện" lên ${target.name} — cấm lấy thùng hàng tại shop trong 1 lượt!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     return state;
@@ -1999,7 +2117,7 @@ export function resolvePendingSelection(
     target.inSchool = false;
     target.nodeId = 'm-mid-g';
     state.logs = [
-      makeLog(state.round, `BÀI KIỂM TRA A+! ${target.name} ra khỏi trường và về ô Tốt Nghiệp!`, 'ACTION'),
+      makeLog(state.round, `${player.name} dùng "Bài Kiểm Tra A+" lên ${target.name} — đưa về ô Tốt Nghiệp!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     return state;
@@ -2036,7 +2154,7 @@ export function resolvePendingSelection(
     second.inSchool = tempSchool;
     state.lastAutoCollect = null;
     state.logs = [
-      makeLog(state.round, `LỚP TRƯỞNG UY QUYỀN! ${first.name} và ${second.name} đã hoán đổi vị trí cho nhau!`, 'ACTION'),
+      makeLog(state.round, `${player.name} dùng "Lớp Trưởng Uy Quyền" hoán đổi vị trí giữa ${first.name} và ${second.name}!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     if (first.id === player.id) autoCollectAtShop(state, first);
@@ -2104,14 +2222,14 @@ export function resolvePendingSelection(
     state.pendingSelection = null;
     target.tileImmuneTurns = 1;
     state.logs = [
-      makeLog(
-        state.round,
-        `UỐNG TRÀ KHÔNG? ${target.name} không chịu ảnh hưởng bởi ô sự kiện trên bản đồ trong 1 lượt!`,
-        'SKILL'
-      ),
-      ...state.logs,
-    ].slice(0, 60);
-    return state;
+        makeLog(
+          state.round,
+          `${player.name} dùng "Uống Trà Không?" lên ${target.name} — miễn nhiễm ô sự kiện trong 1 lượt!`,
+          'SKILL'
+        ),
+        ...state.logs,
+      ].slice(0, 60);
+      return state;
   }
 
   if (sel.kind === 'TARGET_PLAYER_REVERSE_DICE') {
@@ -2122,7 +2240,7 @@ export function resolvePendingSelection(
     state.logs = [
       makeLog(
         state.round,
-        `ĐI NGƯỢC XU HƯỚNG! Lần đổ xí ngầu tới của ${target.name} sẽ bị đổi sang mặt ngược lại (1↔6, 2↔5, 3↔4)!`,
+        `${player.name} dùng "Đi Ngược Xu Hướng" lên ${target.name} — đảo ngược mặt xí ngầu kế tiếp!`,
         'SKILL'
       ),
       ...state.logs,
@@ -2144,7 +2262,7 @@ export function resolvePendingSelection(
     state.logs = [
       makeLog(
         state.round,
-        `${sel.sourceSkill ? 'ẦU Ơ...Z.Z.Z!' : 'DỪNG LẠI!'} ${target.name} bị cấm di chuyển dưới mọi hình thức trong 1 lượt!`,
+        `${player.name} dùng "${sel.sourceSkill ? 'Ầu ơ...z.z.z' : 'Dừng Lại!'}" lên ${target.name} — cấm di chuyển 1 lượt!`,
         sel.sourceSkill ? 'SKILL' : 'ACTION'
       ),
       ...state.logs,
@@ -2155,12 +2273,31 @@ export function resolvePendingSelection(
   if (sel.kind === 'TARGET_SHOP_GRAB') {
     const shop = state.shops.find((s) => s.id === value);
     if (!shop || shop.destroyed || shop.crates <= 0) return state;
+    let amount = 1;
     shop.crates -= 1;
     player.crates += 1;
     player.stats.cratesCollected += 1;
+    if (player.extraCollectAvailable && shop.crates > 0) {
+      shop.crates -= 1;
+      player.crates += 1;
+      player.stats.cratesCollected += 1;
+      player.extraCollectAvailable = false;
+      amount += 1;
+    } else {
+      player.extraCollectAvailable = false;
+    }
     state.pendingSelection = null;
+    state.lastAutoCollect = {
+      id: `collect_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      playerId: player.id,
+      playerName: player.name,
+      shopId: shop.id,
+      shopName: shop.name,
+      nodeId: shop.nodeId,
+      amount,
+    };
     state.logs = [
-      makeLog(state.round, `${player.name} nhận 1 thùng đồ từ ${shop.name}!`, 'ACTION'),
+      makeLog(state.round, `${player.name} nhận ${amount} thùng đồ từ ${shop.name}!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     return checkGameEndCondition(state);
@@ -2231,6 +2368,9 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
   if (idx === -1) return state;
   const card = player.hand[idx];
 
+  if (state.phase === 'DRAW' || !player.hasDrawnThisTurn) {
+    return state;
+  }
   if ((player.cardsBannedTurns ?? 0) > 0 || (player.fullSkipTurns ?? 0) > 0) {
     return state;
   }
@@ -2630,6 +2770,7 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
       state.equipmentDiscard.push(removed);
     }
     player.stats.cardsPlayed += 1;
+    extendTurnDeadline(state, CARD_OR_SKILL_TIME_BONUS_SECONDS);
     if (!state.pendingSelection) {
       enforceHandLimit(state, player);
     }
@@ -2647,6 +2788,8 @@ export function useZodiacSkill(prevState: GameState): GameState {
   const z = ZODIAC_MAP[player.zodiacId];
   if (
     player.skillUsed ||
+    state.phase === 'DRAW' ||
+    !player.hasDrawnThisTurn ||
     state.phase === 'GAME_OVER' ||
     state.pendingSelection ||
     state.pendingReaction ||
@@ -2995,6 +3138,7 @@ export function useZodiacSkill(prevState: GameState): GameState {
 
   if (activated) {
     player.skillUsed = true;
+    extendTurnDeadline(state, CARD_OR_SKILL_TIME_BONUS_SECONDS);
     state.logs = [
       makeLog(state.round, `${player.name} (${z.name}) kích hoạt kỹ năng "${z.skillName}"!`, 'SKILL'),
       ...state.logs,
@@ -3034,6 +3178,9 @@ export function getValidSkillTargets(prevState: GameState): ValidSkillTargets {
   });
 
   if (player.skillUsed) return empty('Kỹ năng đã được sử dụng.');
+  if (prevState.phase === 'DRAW' || !player.hasDrawnThisTurn) {
+    return empty('Hãy rút bài đầu lượt trước khi thực hiện hành động.');
+  }
   if (prevState.phase === 'GAME_OVER') return empty('Trận đấu đã kết thúc.');
   if (prevState.pendingSelection || prevState.pendingReaction || prevState.activeCometReveal) {
     return empty('Hãy hoàn thành sự kiện hiện tại trước.');
@@ -3321,6 +3468,10 @@ export function dismissCometReveal(prevState: GameState): GameState {
     return afterEndCheck;
   }
 
+  if (afterEndCheck.pendingReaction) {
+    return afterEndCheck;
+  }
+
   if (afterEndCheck.pendingCometFlips > 0) {
     return afterEndCheck; // Vẫn ở COMET_PHASE để lật lá tiếp theo
   }
@@ -3485,6 +3636,8 @@ export function handleTurnTimeout(prevState: GameState): GameState {
         makeLog(state.round, `Hết ${getTurnDurationSeconds(state)} giây! Tự động bỏ bớt thẻ dư của ${cur.name}.`, 'INFO'),
         ...state.logs,
       ].slice(0, 60);
+    } else if (state.pendingSelection.kind === 'TARGET_KICK_DIRECTION') {
+      state = resolvePendingSelection(state, state.pendingSelection.validNodeIds?.[0] ?? null);
     } else {
       state.pendingSelection = null;
       state.logs = [
@@ -3718,9 +3871,12 @@ export function getValidDropTargets(state: GameState, card: EquipmentCardDef): V
   );
   const redBlocked = card.type === 'RED' && (state.phase === 'COMET_PHASE' || state.phase === 'GAME_OVER');
 
+  const mustDrawFirst = state.phase === 'DRAW' || !player.hasDrawnThisTurn;
+
   if (
     blockedByOverlay ||
     redBlocked ||
+    mustDrawFirst ||
     (player.cardsBannedTurns ?? 0) > 0 ||
     (player.fullSkipTurns ?? 0) > 0
   ) {

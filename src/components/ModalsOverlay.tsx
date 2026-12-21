@@ -189,7 +189,7 @@ export function ModalsOverlay({
       if (defender.isBot || !canDefend) {
         return (
           <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
-            <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#1a2244]/95 border-2 border-sky-400 text-sky-100 text-xs font-bold shadow-2xl">
+            <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#1a2244]/72 backdrop-blur-md border-2 border-sky-400/90 text-sky-100 text-xs font-bold shadow-2xl">
               <Shield className="w-4 h-4 text-sky-300 animate-pulse" />
               <span>{defender.name} đang cân nhắc dùng thẻ xanh phòng thủ…</span>
             </div>
@@ -198,8 +198,8 @@ export function ModalsOverlay({
       }
       const cards = defender.hand.filter((c) => r.matchingCardIds.includes(c.id));
       return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-[#212649] text-white rounded-3xl border-[3px] border-sky-400 comic-shadow p-6 animate-pop-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/32 backdrop-blur-md">
+          <div className="w-full max-w-md bg-[#212649]/74 backdrop-blur-xl text-white rounded-3xl border-[3px] border-sky-400/90 comic-shadow p-6 animate-pop-in">
             <div className="flex items-center gap-3 mb-3">
               <div className="p-2.5 rounded-2xl bg-sky-400/20 text-sky-300 border border-sky-400/40">
                 <Shield className="w-6 h-6" />
@@ -236,20 +236,7 @@ export function ModalsOverlay({
     }
   }
 
-  // 2. Comet Strike Dramatic Reveal
-  if (game.activeCometReveal) {
-    const canDismiss = Boolean(
-      canActAsCurrent || (currentPlayer.isBot && (!isOnline || Boolean(isRoomHost)))
-    );
-    return (
-      <CometRevealModal
-        reveal={game.activeCometReveal}
-        canDismiss={canDismiss}
-        waitingForName={currentPlayer.name}
-        onDismiss={onDismissComet}
-      />
-    );
-  }
+  // 2. Bỏ khung thông báo sau sự kiện sao chổi theo yêu cầu người chơi
 
   // 3. Pending Selection Modal (Bus Stop, Discard, Player/Shop target)
   if (game.pendingSelection) {
@@ -259,20 +246,33 @@ export function ModalsOverlay({
     if (!canActAsCurrent) {
       return (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
-          <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#1a2244]/95 border-2 border-amber-400 text-amber-100 text-xs font-bold shadow-2xl">
+          <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#1a2244]/72 backdrop-blur-md border-2 border-amber-400/90 text-amber-100 text-xs font-bold shadow-2xl">
             <span>{currentPlayer.name} đang chọn mục tiêu…</span>
           </div>
         </div>
       );
     }
     const sel = game.pendingSelection;
-    const isRequired = sel.kind === 'DISCARD_EXCESS' || sel.kind === 'DISCARD_ONE';
+    const isRequired =
+      sel.kind === 'DISCARD_EXCESS' ||
+      sel.kind === 'DISCARD_ONE' ||
+      sel.kind === 'TARGET_KICK_DIRECTION';
     const isDiscard = sel.kind === 'DISCARD_EXCESS' || sel.kind === 'DISCARD_ONE';
+    const isMapSelection = Boolean(
+      !isDiscard &&
+        sel.kind !== 'CHOOSE_DICE_VALUE' &&
+        ((sel.validNodeIds && sel.validNodeIds.length > 0) ||
+          (sel.validShopIds && sel.validShopIds.length > 0) ||
+          (sel.validPlayerIds && sel.validPlayerIds.length > 0))
+    );
+    if (isMapSelection) {
+      return null;
+    }
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 backdrop-blur-sm">
-        <div className="w-full max-w-lg bg-[#fffaf0] text-slate-900 rounded-3xl border-[3px] border-[#1d2142] comic-shadow overflow-hidden animate-pop-in">
-          <div className="px-5 py-4 bg-amber-300 border-b-[3px] border-[#1d2142] flex items-center justify-between gap-3">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/30 backdrop-blur-md">
+        <div className="w-full max-w-lg bg-[#fffaf0]/80 backdrop-blur-xl text-slate-900 rounded-3xl border-[3px] border-[#1d2142]/90 comic-shadow overflow-hidden animate-pop-in">
+          <div className="px-5 py-4 bg-amber-300/80 backdrop-blur-md border-b-[3px] border-[#1d2142]/80 flex items-center justify-between gap-3">
             <div>
               <h3 className="font-display font-extrabold text-xl text-[#1d2142] leading-tight">
                 {sel.title}
@@ -311,11 +311,13 @@ export function ModalsOverlay({
               sel.validNodeIds.map((nid) => {
                 const node = BOARD_NODE_MAP[nid];
                 const btnLabel =
-                  sel.kind === 'TARGET_DIRECTION_PUSH_2'
-                    ? 'Đẩy tới ô này'
-                    : sel.kind === 'BUS_STOP_FOR_PLAYER'
-                      ? 'Đưa tới trạm này'
-                      : 'Đi tới trạm này';
+                  sel.kind === 'TARGET_KICK_DIRECTION'
+                    ? 'Đá văng hướng này'
+                    : sel.kind === 'TARGET_DIRECTION_PUSH_2'
+                      ? 'Đẩy tới ô này'
+                      : sel.kind === 'BUS_STOP_FOR_PLAYER'
+                        ? 'Đưa tới trạm này'
+                        : 'Đi tới trạm này';
                 return (
                   <button
                     key={nid}
@@ -415,8 +417,8 @@ export function ModalsOverlay({
   if (game.phase === 'TIEBREAKER_INTRO') {
     const contenders = game.players.filter((p) => !p.eliminatedInTiebreaker);
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-        <div className="w-full max-w-md bg-[#212649] text-white rounded-3xl border-[3px] border-amber-400 comic-shadow p-6 text-center animate-pop-in space-y-4">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/35 backdrop-blur-md">
+        <div className="w-full max-w-md bg-[#212649]/74 backdrop-blur-xl text-white rounded-3xl border-[3px] border-amber-400/90 comic-shadow p-6 text-center animate-pop-in space-y-4">
           <Trophy className="w-12 h-12 text-amber-300 mx-auto" />
           <h3 className="font-display font-extrabold text-3xl text-amber-300">
             Hòa Điểm — Phân Thắng Bại!
@@ -459,7 +461,7 @@ export function ModalsOverlay({
     const ranked = getRankedPlayers(game);
     const champion = ranked[0];
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-hidden">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/36 backdrop-blur-md overflow-hidden">
         {/* Confetti */}
         <div className="pointer-events-none fixed inset-0 overflow-hidden">
           {Array.from({ length: 28 }).map((_, i) => (
@@ -476,7 +478,7 @@ export function ModalsOverlay({
           ))}
         </div>
 
-        <div className="relative z-10 w-full max-w-xl bg-[#212649] text-white rounded-3xl border-[3px] border-amber-400 comic-shadow overflow-hidden animate-pop-in">
+        <div className="relative z-10 w-full max-w-xl bg-[#212649]/76 backdrop-blur-xl text-white rounded-3xl border-[3px] border-amber-400/90 comic-shadow overflow-hidden animate-pop-in">
           <div className="p-6 text-center bg-gradient-to-b from-amber-400/25 to-transparent border-b border-white/10">
             <Trophy className="w-12 h-12 text-amber-300 mx-auto mb-2" />
             <div className="text-xs font-bold text-amber-200 tracking-wide">
@@ -547,8 +549,8 @@ export function ModalsOverlay({
   if (confirmExit || confirmRestart) {
     const isRestart = confirmRestart;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-        <div className="w-full max-w-sm bg-[#212649] text-white rounded-3xl border-[3px] border-[#12152c] comic-shadow p-6 text-center space-y-4 animate-pop-in">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/34 backdrop-blur-md">
+        <div className="w-full max-w-sm bg-[#212649]/74 backdrop-blur-xl text-white rounded-3xl border-[3px] border-[#12152c]/80 comic-shadow p-6 text-center space-y-4 animate-pop-in">
           <h3 className="font-display font-extrabold text-2xl text-amber-300">
             {isRestart ? 'Bắt đầu ván mới?' : 'Thoát về màn hình chính?'}
           </h3>

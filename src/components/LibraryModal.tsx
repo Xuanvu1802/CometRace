@@ -63,15 +63,15 @@ export function LibraryModal({ onClose, initialTab = 'CHARACTERS' }: LibraryModa
 
   return (
     <div
-      className="fixed inset-0 z-[120] bg-[#090c1c]/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[120] bg-[#090c1c]/35 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-6xl h-[88vh] max-h-[840px] rounded-3xl bg-[#181c3a] border-[3px] border-amber-300/80 comic-shadow text-white flex flex-col overflow-hidden animate-pop-in"
+        className="w-full max-w-6xl h-[88vh] max-h-[840px] rounded-3xl bg-[#181c3a]/75 backdrop-blur-xl border-[3px] border-amber-300/80 comic-shadow text-white flex flex-col overflow-hidden animate-pop-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="shrink-0 px-4 sm:px-6 py-3.5 bg-[#212649] border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 bg-[#212649]/70 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 border-2 border-[#0d1022] flex items-center justify-center shrink-0">
               <BookMarked className="w-5 h-5" />

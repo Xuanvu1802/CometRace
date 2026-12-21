@@ -85,12 +85,12 @@ export function CardTargetingBar({
 
   return (
     <aside
-      className={`pointer-events-auto h-full w-full flex flex-col overflow-hidden text-white shadow-2xl border-l-[3px] animate-pop-in ${
+      className={`pointer-events-auto h-full w-full flex flex-col overflow-hidden text-white shadow-2xl border-l-[3px] backdrop-blur-xl animate-pop-in ${
         isSkill
-          ? 'bg-[#211338]/98 border-purple-400'
+          ? 'bg-[#211338]/74 border-purple-400/90'
           : isRed
-            ? 'bg-[#241222]/98 border-rose-400'
-            : 'bg-[#0f1f36]/98 border-sky-400'
+            ? 'bg-[#241222]/74 border-rose-400/90'
+            : 'bg-[#0f1f36]/74 border-sky-400/90'
       }`}
       aria-label={isSkill ? 'Khung sử dụng kỹ năng' : 'Khung sử dụng thẻ bài'}
     >

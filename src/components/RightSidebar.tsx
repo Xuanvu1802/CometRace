@@ -140,14 +140,16 @@ export function RightSidebar({
   const currentZodiac = ZODIAC_MAP[currentPlayer.zodiacId];
   const canUseSkill =
     !currentPlayer.skillUsed &&
+    currentPlayer.hasDrawnThisTurn &&
+    game.phase !== 'DRAW' &&
     game.phase !== 'GAME_OVER' &&
     (currentZodiac.skillTiming === 'ANYTIME' || game.phase !== 'COMET_PHASE') &&
     !isBlocked;
 
   return (
-    <aside className="h-full min-h-0 w-full bg-[#151933]/96 border-l-2 border-[#0d1022] flex flex-col overflow-hidden">
+    <aside className="h-full min-h-0 w-full bg-[#151933]/78 backdrop-blur-md border-l-2 border-[#0d1022]/80 flex flex-col overflow-hidden">
       {/* A. THÔNG TIN TRẬN ĐẤU */}
-      <div className="shrink-0 px-3 xl:px-4 py-2.5 xl:py-3 border-b border-white/10 bg-[#1b2042]/90">
+      <div className="shrink-0 px-3 xl:px-4 py-2.5 xl:py-3 border-b border-white/10 bg-[#1b2042]/70">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 xl:w-8 xl:h-8 rounded-lg bg-gradient-to-br from-amber-300 to-orange-500 border-2 border-[#0d1022] flex items-center justify-center shrink-0">

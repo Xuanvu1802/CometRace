@@ -16,9 +16,9 @@ export function PauseModal({
   onExitToMenu,
 }: PauseModalProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-sm bg-[#212649] text-white rounded-3xl border-[3px] border-amber-400 comic-shadow overflow-hidden animate-pop-in">
-        <div className="px-6 py-4 bg-[#2c3363] border-b-2 border-[#12152c] flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/32 backdrop-blur-md">
+      <div className="w-full max-w-sm bg-[#212649]/72 backdrop-blur-xl text-white rounded-3xl border-[3px] border-amber-400/90 comic-shadow overflow-hidden animate-pop-in">
+        <div className="px-6 py-4 bg-[#2c3363]/70 border-b-2 border-[#12152c]/70 flex items-center justify-between">
           <h2 className="font-display font-extrabold text-2xl text-amber-300">Tạm Dừng</h2>
           <button
             onClick={onResume}

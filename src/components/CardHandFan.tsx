@@ -85,8 +85,10 @@ export function CardHandFan({
   const canComet = game.phase === 'COMET_PHASE' && !isBlocked;
   const canEndTurn = game.phase === 'ACTION' && !game.shopBoomRollPending && !isBlocked;
   const currentZodiac = ZODIAC_MAP[player.zodiacId];
+  const mustDrawFirst = game.phase === 'DRAW' || !player.hasDrawnThisTurn;
   const canUseSkill =
     !player.skillUsed &&
+    !mustDrawFirst &&
     game.phase !== 'GAME_OVER' &&
     (currentZodiac.skillTiming === 'ANYTIME' || game.phase !== 'COMET_PHASE') &&
     !isBlocked;
@@ -110,7 +112,7 @@ export function CardHandFan({
       <section
         className={
           isOverlayDrawer
-            ? 'fixed inset-x-0 bottom-0 z-40 bg-[#0f1328]/97 backdrop-blur-sm border-t-2 border-amber-300/60 shadow-2xl h-[124px] px-2.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center overflow-visible animate-pop-in'
+            ? 'fixed inset-x-0 bottom-0 z-40 bg-[#0f1328]/72 backdrop-blur-xl border-t-2 border-amber-300/70 shadow-2xl h-[124px] px-2.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center overflow-visible animate-pop-in'
             : 'relative w-full shrink-0 bg-[#0f1328] border-t border-amber-400/25 sm:border-t-2 sm:h-[140px] xl:h-[154px] px-1.5 sm:px-5 pt-1 sm:pt-0 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:pb-0 flex items-center z-30 overflow-visible'
         }
       >
@@ -118,7 +120,7 @@ export function CardHandFan({
           <button
             type="button"
             onClick={onCloseDrawer}
-            className="absolute -top-8 right-2 flex items-center gap-1 px-2.5 py-1 rounded-t-xl bg-[#0f1328]/97 border-t-2 border-x-2 border-amber-300/60 text-amber-200 text-[10.5px] font-extrabold cursor-pointer"
+            className="absolute -top-8 right-2 flex items-center gap-1 px-2.5 py-1 rounded-t-xl bg-[#0f1328]/72 backdrop-blur-xl border-t-2 border-x-2 border-amber-300/70 text-amber-200 text-[10.5px] font-extrabold cursor-pointer"
             aria-label="Đóng khay bài"
           >
             <X className="w-3.5 h-3.5" />
@@ -409,7 +411,9 @@ export function CardHandFan({
                                     ? isTargetedCard(targets)
                                       ? 'Nhấn để chọn'
                                       : 'Nhấn để dùng'
-                                    : 'Chưa dùng được'}
+                                    : mustDrawFirst
+                                      ? 'Rút bài trước'
+                                      : 'Chưa dùng được'}
                               </span>
                             </div>
                           </div>
@@ -434,7 +438,7 @@ export function CardHandFan({
               const catMeta = CARD_CATEGORY_META[cat];
               return createPortal(
                 <div
-                  className={`pointer-events-none fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] shadow-2xl text-left text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass}`}
+                  className={`pointer-events-none fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] shadow-2xl backdrop-blur-md text-left text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass}`}
                 >
                   <div className="flex sm:block [@media(max-height:540px)]:flex items-start gap-2.5">
                     <div className="w-[68px] h-[54px] shrink-0 sm:hidden [@media(max-height:540px)]:block rounded-xl overflow-hidden border-2 border-[#1d2142]">

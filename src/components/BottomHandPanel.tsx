@@ -45,6 +45,8 @@ export function BottomHandPanel({
   const canRoll = (game.phase === 'ROLL' || game.shopBoomRollPending) && !isBlocked && !game.isDiceRolling;
   const canUseSkill =
     !player.skillUsed &&
+    player.hasDrawnThisTurn &&
+    game.phase !== 'DRAW' &&
     game.phase !== 'GAME_OVER' &&
     (zodiac.skillTiming === 'ANYTIME' || game.phase !== 'COMET_PHASE') &&
     !isBlocked;

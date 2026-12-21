@@ -56,6 +56,9 @@ export function canInitiateCardPlay(
   if (!player.hand.some((c) => c.id === card.id)) {
     return { ok: false, reason: 'Thẻ bài không còn trên tay.', targets };
   }
+  if (state.phase === 'DRAW' || !player.hasDrawnThisTurn) {
+    return { ok: false, reason: 'Hãy rút bài đầu lượt trước khi thực hiện hành động!', targets };
+  }
   if ((player.fullSkipTurns ?? 0) > 0) {
     return { ok: false, reason: 'Bạn đang bị tiêu chảy (Nhà Xí Vẫy Gọi), không thể dùng bài trong lượt này.', targets };
   }

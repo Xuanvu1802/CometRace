@@ -1,9 +1,74 @@
+const COMET_IMPACT_AUDIO_URL = '/assets/aistudio/cartoon_music-cartoon-bomb-impact-517342_5628394a.mp3';
+// Waveform profile of the uploaded MP3: 0.00-2.95s silence, 3.15-4.18s falling whoosh, 4.20s peak impact boom.
+const COMET_AUDIO_START_SEC = 3.15;
+const COMET_AUDIO_DURATION_SEC = 3.35;
+
 class SoundManager {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private cometAudio: HTMLAudioElement | null = null;
+  private cometBuffer: AudioBuffer | null = null;
+  private cometBufferPromise: Promise<AudioBuffer | null> | null = null;
+  private activeCometSource: AudioBufferSourceNode | null = null;
 
   public setEnabled(enabled: boolean) {
     this.enabled = enabled;
+    if (enabled) {
+      this.preloadCometAudio();
+    } else {
+      this.stopCometAudio();
+    }
+  }
+
+  private getCometAudio(): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.cometAudio) {
+      this.cometAudio = new Audio(COMET_IMPACT_AUDIO_URL);
+      this.cometAudio.preload = 'auto';
+      this.cometAudio.volume = 0.425;
+      this.cometAudio.load();
+    }
+    return this.cometAudio;
+  }
+
+  private stopCometAudio() {
+    if (this.activeCometSource) {
+      try {
+        this.activeCometSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.activeCometSource = null;
+    }
+    if (this.cometAudio && !this.cometAudio.paused) {
+      this.cometAudio.pause();
+    }
+  }
+
+  public preloadCometAudio() {
+    if (typeof window === 'undefined') return;
+    this.getCometAudio();
+    if (this.cometBuffer || this.cometBufferPromise) return;
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    const ctx = this.ctx;
+    this.cometBufferPromise = fetch(COMET_IMPACT_AUDIO_URL)
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to fetch comet audio');
+        return res.arrayBuffer();
+      })
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        this.cometBuffer = decoded;
+        return decoded;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.cometBufferPromise = null;
+      });
   }
 
   private getContext(): AudioContext | null {
@@ -103,9 +168,55 @@ class SoundManager {
   }
 
   public playCometStrike() {
-    this.tone(860, 0.45, 'sawtooth', 0.05, 0, 140);
-    this.tone(110, 0.55, 'triangle', 0.14, 0.38, 42);
-    this.tone(75, 0.45, 'square', 0.06, 0.4, 38);
+    if (!this.enabled) return;
+    this.stopCometAudio();
+
+    const playSynthFallback = () => {
+      // Timed to match 1500ms meteor animation with impact at 1050ms.
+      this.tone(420, 1.0, 'sawtooth', 0.04, 0, 960);
+      this.tone(110, 0.65, 'triangle', 0.14, 1.02, 42);
+      this.tone(75, 0.5, 'square', 0.06, 1.04, 38);
+    };
+
+    const ctx = this.getContext();
+    if (ctx && this.cometBuffer) {
+      try {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = this.cometBuffer;
+        gain.gain.setValueAtTime(0.425, ctx.currentTime);
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.onended = () => {
+          if (this.activeCometSource === source) this.activeCometSource = null;
+        };
+        this.activeCometSource = source;
+        source.start(0, COMET_AUDIO_START_SEC, COMET_AUDIO_DURATION_SEC);
+        return;
+      } catch {
+        // fall through to HTMLAudio fallback
+      }
+    }
+
+    // Kick off decoding in the background for next strikes
+    if (!this.cometBuffer && !this.cometBufferPromise) {
+      this.preloadCometAudio();
+    }
+
+    const audio = this.getCometAudio();
+    if (audio) {
+      try {
+        audio.currentTime = COMET_AUDIO_START_SEC;
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(playSynthFallback);
+        }
+        return;
+      } catch {
+        // fall through to synthesized tone
+      }
+    }
+    playSynthFallback();
   }
 
   public playSkill() {

@@ -156,7 +156,7 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
   },
   {
     id: 'shop_14', name: 'Siêu Thị Vàng', shortName: 'SIÊU THỊ',
-    initialCrates: 3, accentColor: '#EAB308', padColor: '#FDE68A',
+    initialCrates: 0, accentColor: '#EAB308', padColor: '#FDE68A',
     category: 'Trung tâm', nodeId: 'r-4', entryNodeIds: ['r-4'], theme: 'mall',
     x: 1005, y: 367, islandW: 123, islandH: 141,
     stubNodeIds: ['r-4'], stubColor: '#f59e0b',
@@ -194,9 +194,9 @@ export const SHOP_BLUEPRINTS: ShopBlueprint[] = [
   {
     id: 'shop_19', name: 'Tiệm Băng Kính', shortName: 'BĂNG KÍNH',
     initialCrates: 2, accentColor: '#06B6D4', padColor: '#BAE6FD',
-    category: 'Sưu tầm', nodeId: 'c-1', entryNodeIds: ['c-1'], theme: 'ice',
+    category: 'Sưu tầm', nodeId: 'c-1', entryNodeIds: ['c-1', 't-5'], theme: 'ice',
     x: 740, y: 120, islandW: 153, islandH: 89,
-    stubNodeIds: ['c-1'], stubColor: '#f472b6',
+    stubNodeIds: ['c-1', 't-5'], stubColor: '#2563eb',
   },
   {
     id: 'shop_20', name: 'Kho Văn Phòng', shortName: 'VĂN PHÒNG',
@@ -231,7 +231,7 @@ const TYPE_DESCRIPTIONS: Record<NodeType, string> = {
   SKIP_TURN: 'Vô trường đưa bạn tới Trường học (quay ra 1 hoặc 6 hay dùng Thẻ Tốt Nghiệp để ra Ô Tốt nghiệp). Stop 1 lượt khiến bạn mất di chuyển lượt kế.',
   SCHOOL: 'TRƯỜNG HỌC: Nơi các nhân vật bị đưa vào khi đi vào ô Vô trường. Quay xúc xắc ra 1 hoặc 6, hoặc dùng Thẻ Tốt Nghiệp để di chuyển tới Ô Tốt nghiệp! Nhiều người có thể đứng chung.',
   GRADUATION: 'Ô TỐT NGHIỆP: Điểm ra của Trường học. Nhiều người chơi có thể đứng chung tại đây mà không đẩy hay cướp thùng đồ.',
-  MOVE_FORWARD_3: 'Đi thẳng tới 3 ô trước mặt ngay lập tức khi bước vào ô này!',
+  MOVE_FORWARD_3: 'Tiến thẳng 3 ô tới Ngã ba Đường Nam ngay lập tức khi bước vào ô này!',
   SHOP_BOOM: 'NỔ SHOP: gieo xúc xắc thêm 1 lần để lật bấy nhiêu lá Sao Chổi.',
   LOSE_CRATE: 'Mất 1 thùng đồ đang sở hữu (thùng bị loại khỏi trò chơi).',
   SKILL_RESTORE: 'Khôi phục kỹ năng nhân vật khi bước vào ô này (từ ĐÃ SỬ DỤNG sang SẴN SÀNG).',
@@ -261,7 +261,7 @@ const RAW_NODES: RawNodeDef[] = [
   { id: 't-2', label: 'Trạm Bus Bắc 1', type: 'BUS_STOP', x: 401, y: 44, rx: 34, ry: 22, ring: 'OUTER' },
   { id: 't-3', label: 'Tiệm Bánh Ngọt', type: 'SHOP', x: 501, y: 42, rx: 31.5, ry: 21.5, ring: 'OUTER', tint: '#6b4c3b', shopId: 'shop_17' },
   { id: 't-4', label: 'Trạm Bus Bắc 2', type: 'BUS_STOP', x: 598, y: 44, rx: 31.5, ry: 22.5, ring: 'OUTER' },
-  { id: 't-5', label: 'Đường Cờ Xanh', type: 'PATH', x: 698, y: 41, rx: 31.5, ry: 22, ring: 'OUTER', tint: '#2563eb' },
+  { id: 't-5', label: 'Đường Cờ Xanh', type: 'SHOP', x: 698, y: 41, rx: 31.5, ry: 22, ring: 'OUTER', tint: '#2563eb', shopId: 'shop_19' },
   { id: 't-6', label: '+1 Thẻ', type: 'CARD_ADD', x: 795, y: 42, rx: 33, ry: 22.5, ring: 'OUTER' },
   { id: 't-7', label: 'Trạm Bus Đông Bắc', type: 'BUS_STOP', x: 893, y: 42, rx: 32, ry: 22.5, ring: 'OUTER' },
   { id: 't-8', label: 'Nổ Shop', type: 'SHOP_BOOM', x: 990, y: 42, rx: 33, ry: 23, ring: 'OUTER' },
@@ -424,16 +424,13 @@ const RAW_EDGES: [string, string, 'RING' | 'SPOKE'][] = [
   ['c-6', 'c-7', 'SPOKE'],
   ['c-7', 'b-7', 'SPOKE'],
 
-  // Các đường ngang/dọc thẳng 0°/90° tuyệt đối nối vuông góc giữa các trục
+  // Chỉ giữ đường nối thật trên bản đồ, cầu Đường Cờ Xanh ↔ Tiệm Băng Kính và các Shop 2 cửa cùng 1 tòa nhà.
+  // Đã bỏ toàn bộ nối tắt giữa các công trình không liên quan (c-2↔r-2, c-4↔r-4, school-0↔c-4) và lối vào/ra Trường học (dịch chuyển bằng hiệu ứng).
+  ['t-5', 'c-1', 'SPOKE'],       // Đường Cờ Xanh ↔ Tiệm Băng Kính
   ['l-6', 'a-2', 'SPOKE'],       // Y2: Trà Hồng (2 cửa lấy rương)
-  ['c-2', 'r-2', 'SPOKE'],       // Y2: Giấy Cuộn ↔ Văn Phòng
   ['m-3', 'm-mid-g', 'SPOKE'],   // Y3: Ngã tư Giữa (Sách & Quà) ↔ Ô Tốt nghiệp
   ['m-mid-g', 'c-3', 'SPOKE'],   // Y3: Ô Tốt nghiệp ↔ Hồi phục KN
   ['l-4', 'a-4', 'SPOKE'],       // Y4: Cá Voi (2 cửa lấy rương)
-  ['m-4', 'school-0', 'SPOKE'],  // Y4: Vô trường → Trường học
-  ['school-0', 'c-4', 'SPOKE'],  // Y4: Trường học ↔ Pha Lê
-  ['school-0', 'm-mid-g', 'SPOKE'], // X_M: Trường học → Ô Tốt nghiệp
-  ['c-4', 'r-4', 'SPOKE'],       // Y4: Pha Lê ↔ Siêu Thị
   ['a-5', 'm-5', 'SPOKE'],       // Y5: Công Viên (2 cửa lấy rương)
   ['l-2', 'a-6', 'SPOKE'],       // Y6: Rau Củ (2 cửa lấy rương)
 ];
@@ -463,34 +460,60 @@ for (const edge of BOARD_EDGES) {
 export const START_NODE_IDS = ['start-0'];
 export const BUS_STOP_NODE_IDS = BOARD_NODES.filter((n) => n.type === 'BUS_STOP').map((n) => n.id);
 
+export const MIN_TOTAL_CRATES = 19;
+export const DEFAULT_TOTAL_CRATES = 32;
+export const MAX_CUSTOM_CRATES = 65;
+
+export function clampTotalCrates(value?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TOTAL_CRATES;
+  const rounded = Math.round(value);
+  return Math.max(MIN_TOTAL_CRATES, Math.min(MAX_CUSTOM_CRATES, rounded));
+}
+
 export function createInitialShops(targetTotal?: number): ShopState[] {
-  const counts = SHOP_BLUEPRINTS.map((bp) => bp.initialCrates);
+  // Siêu Thị Vàng (shop_14) never holds crates directly — players landing there pick 1 crate from any other stocked shop.
+  const NO_CRATE_SHOP_ID = 'shop_14';
+  const eligibleIndices = SHOP_BLUEPRINTS.map((bp, idx) => ({ bp, idx }))
+    .filter(({ bp }) => bp.id !== NO_CRATE_SHOP_ID)
+    .map(({ idx }) => idx);
+  const counts = SHOP_BLUEPRINTS.map((bp) => (bp.id === NO_CRATE_SHOP_ID ? 0 : bp.initialCrates));
   const defaultSum = counts.reduce((sum, n) => sum + n, 0);
+  const target = clampTotalCrates(targetTotal);
 
-  if (typeof targetTotal === 'number' && Number.isFinite(targetTotal) && targetTotal !== defaultSum) {
-    const clamped = Math.max(SHOP_BLUEPRINTS.length, Math.min(SHOP_BLUEPRINTS.length * 3, Math.round(targetTotal)));
-    // Guarantee every shop starts with at least 1 crate, then prioritize larger flagship shops up to max 3
-    for (let i = 0; i < counts.length; i++) counts[i] = 1;
-    let remaining = clamped - SHOP_BLUEPRINTS.length;
-    const priorityIndices = SHOP_BLUEPRINTS.map((bp, idx) => ({ idx, base: bp.initialCrates }))
-      .sort((a, b) => b.base - a.base || a.idx - b.idx)
-      .map((entry) => entry.idx);
+  if (target !== defaultSum) {
+    const priorityIndices = eligibleIndices
+      .slice()
+      .sort((a, b) => SHOP_BLUEPRINTS[b].initialCrates - SHOP_BLUEPRINTS[a].initialCrates || a - b);
 
-    // First give +1 to 3-crate flagships, then 2-crate shops, then another +1 to 3-crate flagships
-    const passes = [
-      priorityIndices.filter((i) => SHOP_BLUEPRINTS[i].initialCrates >= 3),
-      priorityIndices.filter((i) => SHOP_BLUEPRINTS[i].initialCrates >= 2),
-      priorityIndices,
-    ];
-    for (const pass of passes) {
-      for (const idx of pass) {
+    if (target < eligibleIndices.length) {
+      for (const idx of eligibleIndices) counts[idx] = 0;
+      for (let i = 0; i < target; i++) {
+        counts[priorityIndices[i]] = 1;
+      }
+    } else {
+      // Guarantee every eligible shop starts with at least 1 crate, then layer up evenly (cap 2 → 3 → 4)
+      for (const idx of eligibleIndices) counts[idx] = 1;
+      let remaining = target - eligibleIndices.length;
+
+      const caps = [2, 3, 4];
+      for (const cap of caps) {
         if (remaining <= 0) break;
-        if (counts[idx] < 3) {
-          counts[idx] += 1;
-          remaining -= 1;
+        const tierGroups = [
+          priorityIndices.filter((i) => SHOP_BLUEPRINTS[i].initialCrates >= 3),
+          priorityIndices.filter((i) => SHOP_BLUEPRINTS[i].initialCrates >= 2),
+          priorityIndices,
+        ];
+        for (const group of tierGroups) {
+          for (const idx of group) {
+            if (remaining <= 0) break;
+            if (counts[idx] < cap) {
+              counts[idx] += 1;
+              remaining -= 1;
+            }
+          }
+          if (remaining <= 0) break;
         }
       }
-      if (remaining <= 0) break;
     }
   }
 

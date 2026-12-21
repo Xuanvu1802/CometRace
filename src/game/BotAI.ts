@@ -714,7 +714,7 @@ export function decideBotAction(state: GameState): BotDecision | null {
     };
   }
 
-  // 2. Thẻ cửa hàng Sao Chổi sẽ tự động đóng sau 5 giây bởi CometRevealModal
+  // 2. Nếu còn activeCometReveal cũ chưa đóng thì bỏ qua (App tự đóng sau hoạt ảnh sao chổi)
   const activePlayer = state.players[state.currentPlayerIndex];
   if (state.activeCometReveal) {
     return null;
@@ -745,10 +745,21 @@ export function decideBotAction(state: GameState): BotDecision | null {
       const pick =
         diff === 'EASY'
           ? pickRandom(sel.validNodeIds)
-          : sel.validNodeIds
-              .map((nid) => ({ nid, d: getMinDistToStockedShop(state, nid, knownDoomed, diff === 'HARD') }))
-              .sort((a, b) => a.d - b.d)[0].nid;
-      return { type: 'RESOLVE_SELECTION', value: pick, reason: `${activePlayer.name} chọn trạm xe buýt!` };
+          : sel.kind === 'TARGET_KICK_DIRECTION'
+            ? sel.validNodeIds
+                .map((nid) => ({ nid, d: getMinDistToStockedShop(state, nid, knownDoomed, diff === 'HARD') }))
+                .sort((a, b) => b.d - a.d)[0].nid
+            : sel.validNodeIds
+                .map((nid) => ({ nid, d: getMinDistToStockedShop(state, nid, knownDoomed, diff === 'HARD') }))
+                .sort((a, b) => a.d - b.d)[0].nid;
+      return {
+        type: 'RESOLVE_SELECTION',
+        value: pick,
+        reason:
+          sel.kind === 'TARGET_KICK_DIRECTION'
+            ? `${activePlayer.name} chọn hướng đá văng!`
+            : `${activePlayer.name} chọn trạm xe buýt!`,
+      };
     }
     if (sel.validPlayerIds && sel.validPlayerIds.length > 0) {
       const ranked = rankOpponentsByThreat(state, activePlayer, sel.validPlayerIds);

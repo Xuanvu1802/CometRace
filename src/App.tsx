@@ -69,15 +69,19 @@ import {
 } from './services/multiplayerService';
 import {
   AutoCollectEvent,
+  BoardDiceThrow,
   CardPlaySession,
+  CardTileAlert,
   EquipmentCardDef,
   FloatingNotice,
   GameSettings,
   GameState,
   GuestPlayerIdentity,
   MultiplayerRoom,
+  PlayerState,
   ScreenMode,
   SetupPlayerDraft,
+  TargetActionAlert,
 } from './types/game';
 import { soundFX } from './utils/audio';
 import {
@@ -138,6 +142,9 @@ export default function App() {
 
   const [meteorTargetNodeId, setMeteorTargetNodeId] = useState<string | null>(null);
   const [flyingCrate, setFlyingCrate] = useState<AutoCollectEvent | null>(null);
+  const [cardTileAlert, setCardTileAlert] = useState<CardTileAlert | null>(null);
+  const [targetActionAlert, setTargetActionAlert] = useState<TargetActionAlert | null>(null);
+  const [boardDiceThrow, setBoardDiceThrow] = useState<BoardDiceThrow | null>(null);
   const [skillRestoredPlayerId, setSkillRestoredPlayerId] = useState<string | null>(null);
   const [pawnDisplayNodes, setPawnDisplayNodes] = useState<Record<string, string>>({});
   const [hoppingPlayerId, setHoppingPlayerId] = useState<string | null>(null);
@@ -147,7 +154,13 @@ export default function App() {
   const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(60);
 
   const diceTimerRef = useRef<number | null>(null);
+  const diceThrowHideTimerRef = useRef<number | null>(null);
+  const cardTileAlertTimerRef = useRef<number | null>(null);
+  const targetActionAlertTimerRef = useRef<number | null>(null);
+  const lastSeenActionLogIdRef = useRef<string | null>(null);
+  const lastOnlineDiceKeyRef = useRef<string | null>(null);
   const cometTimerRef = useRef<number | null>(null);
+  const cometShakeTimerRef = useRef<number | null>(null);
   const autoCometTimerRef = useRef<number | null>(null);
   const botTimerRef = useRef<number | null>(null);
   const pausedAtRef = useRef<number | null>(null);
@@ -211,7 +224,11 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (diceTimerRef.current) window.clearTimeout(diceTimerRef.current);
+      if (diceThrowHideTimerRef.current) window.clearTimeout(diceThrowHideTimerRef.current);
+      if (cardTileAlertTimerRef.current) window.clearTimeout(cardTileAlertTimerRef.current);
+      if (targetActionAlertTimerRef.current) window.clearTimeout(targetActionAlertTimerRef.current);
       if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
+      if (cometShakeTimerRef.current) window.clearTimeout(cometShakeTimerRef.current);
       if (autoCometTimerRef.current) window.clearTimeout(autoCometTimerRef.current);
       if (botTimerRef.current) window.clearTimeout(botTimerRef.current);
       walkTimersRef.current.forEach((t) => window.clearTimeout(t));
@@ -312,6 +329,122 @@ export default function App() {
     [pushNotice]
   );
 
+  // Hiện khung thông báo ~1.1s khi người chơi dừng tại ô +1 Thẻ hoặc -1 Thẻ
+  const triggerCardTileAlert = useCallback(
+    (prevState: GameState | null, nextState: GameState, playerId: string) => {
+      if (nextState.phase === 'MOVE') return;
+      const afterPlayer = nextState.players.find((p) => p.id === playerId);
+      if (!afterPlayer) return;
+      const landedNode = BOARD_NODE_MAP[afterPlayer.nodeId];
+      if (!landedNode || (landedNode.type !== 'CARD_ADD' && landedNode.type !== 'CARD_DROP')) {
+        return;
+      }
+      const beforePlayer = prevState?.players.find((p) => p.id === playerId) ?? null;
+      let alert: CardTileAlert;
+
+      if (landedNode.type === 'CARD_ADD') {
+        soundFX.playDrawCard();
+        alert = {
+          id: `cta_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'ADD',
+          playerName: afterPlayer.name,
+        };
+      } else {
+        const latestLogText = nextState.logs[0]?.text ?? '';
+        const isImmune =
+          (beforePlayer?.tileImmuneTurns ?? 0) > 0 || latestLogText.includes('miễn nhiễm');
+        const hasCards =
+          nextState.pendingSelection?.kind === 'DISCARD_ONE' ||
+          (beforePlayer ? beforePlayer.hand.length > 0 : afterPlayer.hand.length > 0);
+        if (isImmune) {
+          soundFX.playPlayCard(false);
+          alert = {
+            id: `cta_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            kind: 'IMMUNE',
+            playerName: afterPlayer.name,
+          };
+        } else if (hasCards) {
+          soundFX.playLose();
+          alert = {
+            id: `cta_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            kind: 'DROP',
+            playerName: afterPlayer.name,
+          };
+        } else {
+          alert = {
+            id: `cta_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            kind: 'EMPTY',
+            playerName: afterPlayer.name,
+          };
+        }
+      }
+
+      setCardTileAlert(alert);
+      if (cardTileAlertTimerRef.current) window.clearTimeout(cardTileAlertTimerRef.current);
+      cardTileAlertTimerRef.current = window.setTimeout(() => {
+        setCardTileAlert((cur) => (cur?.id === alert.id ? null : cur));
+      }, 1150);
+    },
+    []
+  );
+
+  // Thông báo rõ "ai đã dùng gì lên ai" mỗi khi có thẻ/kỹ năng tác động lên người chơi khác
+  useEffect(() => {
+    if (!game || game.logs.length === 0) {
+      lastSeenActionLogIdRef.current = null;
+      return;
+    }
+    const latestId = game.logs[0].id;
+    const prevSeenId = lastSeenActionLogIdRef.current;
+    if (!prevSeenId) {
+      lastSeenActionLogIdRef.current = latestId;
+      return;
+    }
+    if (latestId === prevSeenId) return;
+
+    const freshLogs = [];
+    for (const log of game.logs) {
+      if (log.id === prevSeenId || freshLogs.length >= 4) break;
+      freshLogs.push(log);
+    }
+    lastSeenActionLogIdRef.current = latestId;
+
+    const interactionRegex =
+      /dùng "|hoán đổi|miễn nhiễm|huỷ bỏ|phản ngược|chặn đứng|lấy 1 lá|lấy mất|húc rơi|chỉ định hướng|tặng "|triệu hồi|cấm |kéo |bám |đưa |úp kỹ năng|bắt |cướp 1 thùng|khiến .* dừng|đẩy /i;
+    const playerNames = game.players.map((p) => p.name).filter((n) => n.trim().length > 0);
+
+    const matched = freshLogs.find((log) => {
+      if (log.tone === 'COMET' || log.tone === 'WIN') return false;
+      if (!interactionRegex.test(log.text)) return false;
+      // Bỏ qua thông báo đẩy khi di chuyển thông thường
+      if (/Đẩy dây chuyền!|bước vào ô/.test(log.text)) return false;
+      const mentionedPlayers = playerNames.filter((name) => log.text.includes(name));
+      return mentionedPlayers.length >= 2;
+    });
+
+    if (!matched) return;
+
+    const tone: TargetActionAlert['tone'] =
+      /miễn nhiễm|chặn|phản ngược|Uống Trà Không\?|Bài Kiểm Tra A\+/i.test(matched.text)
+        ? 'BLUE'
+        : matched.tone === 'STEAL' || /huỷ|cấm |mất toàn bộ|húc rơi|bắt /i.test(matched.text)
+          ? 'RED'
+          : matched.tone === 'SKILL'
+            ? 'PURPLE'
+            : 'GOLD';
+
+    const alert: TargetActionAlert = {
+      id: `taa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text: matched.text,
+      tone,
+    };
+    setTargetActionAlert(alert);
+    if (targetActionAlertTimerRef.current) window.clearTimeout(targetActionAlertTimerRef.current);
+    targetActionAlertTimerRef.current = window.setTimeout(() => {
+      setTargetActionAlert((cur) => (cur?.id === alert.id ? null : cur));
+    }, 2800);
+  }, [game?.logs, game?.players]);
+
   const cancelWalkAnimation = useCallback(() => {
     walkTimersRef.current.forEach((t) => window.clearTimeout(t));
     walkTimersRef.current = [];
@@ -383,6 +516,36 @@ export default function App() {
     [onlineRoom, guestUser.uid, pushNotice]
   );
 
+  // Đồng bộ âm thanh, hoạt ảnh thiên thạch (1500ms) và rung màn hình ngay lúc va chạm (1050ms)
+  const launchCometStrike = useCallback(
+    (sourceState: GameState, noticeText?: string) => {
+      soundFX.playCometStrike();
+      const struck = flipNextCometCard(sourceState);
+      const targetNode = struck.activeCometReveal?.nodeId ?? null;
+      const finalized = dismissCometReveal(struck);
+      if (noticeText) {
+        pushNotice(noticeText, 'RED');
+      }
+      if (targetNode) {
+        setMeteorTargetNodeId(targetNode);
+        if (cometShakeTimerRef.current) window.clearTimeout(cometShakeTimerRef.current);
+        cometShakeTimerRef.current = window.setTimeout(() => {
+          triggerShake();
+        }, 1020);
+        if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
+        cometTimerRef.current = window.setTimeout(() => {
+          setMeteorTargetNodeId(null);
+          commitGameState(finalized);
+          if (finalized.phase === 'GAME_OVER') soundFX.playVictory();
+        }, 1500);
+      } else {
+        commitGameState(finalized);
+        if (finalized.phase === 'GAME_OVER') soundFX.playVictory();
+      }
+    },
+    [pushNotice, triggerShake, commitGameState]
+  );
+
   // Subscribe live online match state from Firestore
   useEffect(() => {
     if (!onlineRoom) return;
@@ -435,6 +598,7 @@ export default function App() {
                   animatePawnPath(nextPlayer.id, path, () => {
                     triggerAutoCollectFX(hydrated);
                     triggerSkillRestoreFX(hydrated);
+                    triggerCardTileAlert(prevGame, hydrated, nextPlayer.id);
                     if (hydrated.phase === 'GAME_OVER' && prevGame.phase !== 'GAME_OVER') {
                       soundFX.playVictory();
                     }
@@ -461,7 +625,7 @@ export default function App() {
       }
     );
     return unsub;
-  }, [onlineRoom, animatePawnPath, triggerAutoCollectFX, triggerSkillRestoreFX, pushNotice]);
+  }, [onlineRoom, animatePawnPath, triggerAutoCollectFX, triggerSkillRestoreFX, triggerCardTileAlert, pushNotice]);
 
   const handleRoomEntered = useCallback((room: MultiplayerRoom) => {
     setOnlineRoom(room);
@@ -539,9 +703,60 @@ export default function App() {
     pushNotice('Đã rút +1 thẻ trang bị!', 'MINT');
   };
 
+  const triggerBoardDiceThrow = useCallback((roller: PlayerState, finalValue: number, rollingMs = 560) => {
+    if (diceThrowHideTimerRef.current) window.clearTimeout(diceThrowHideTimerRef.current);
+    const id = `dt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setBoardDiceThrow({
+      id,
+      value: finalValue,
+      rolling: true,
+      rollerName: roller.name,
+      rollerColor: roller.pawnColor,
+    });
+    diceThrowHideTimerRef.current = window.setTimeout(() => {
+      setBoardDiceThrow((cur) => (cur && cur.id === id ? { ...cur, rolling: false } : cur));
+      diceThrowHideTimerRef.current = window.setTimeout(() => {
+        setBoardDiceThrow((cur) => (cur && cur.id === id ? null : cur));
+      }, 1150);
+    }, rollingMs);
+  }, []);
+
+  // Cleanup dice throw animation timer on unmount
+  useEffect(() => {
+    return () => {
+      if (diceThrowHideTimerRef.current) window.clearTimeout(diceThrowHideTimerRef.current);
+    };
+  }, []);
+
+  // Animate dice throw on the board when a remote player rolls online
+  useEffect(() => {
+    if (!isOnlineMode || !game || game.diceValue === null) return;
+    const roller = game.players[game.currentPlayerIndex];
+    if (!roller || roller.uid === guestUser.uid || roller.isBot) return;
+    const key = `${game.round}_${game.currentPlayerIndex}_${game.diceValue}_${game.phase}`;
+    if (lastOnlineDiceKeyRef.current === key) return;
+    lastOnlineDiceKeyRef.current = key;
+    if (game.phase === 'MOVE' || game.phase === 'ACTION' || game.phase === 'COMET_PHASE') {
+      soundFX.playDiceRoll();
+      triggerBoardDiceThrow(roller, game.diceValue, 420);
+    }
+  }, [
+    isOnlineMode,
+    game?.round,
+    game?.currentPlayerIndex,
+    game?.diceValue,
+    game?.phase,
+    guestUser.uid,
+    triggerBoardDiceThrow,
+  ]);
+
   const handleRollDice = () => {
     if (!game || isWalkingRef.current || game.isDiceRolling || !canActAsCurrent(game) || cardSession) return;
     const player = game.players[game.currentPlayerIndex];
+    if ((game.phase === 'DRAW' || !player.hasDrawnThisTurn) && !game.shopBoomRollPending) {
+      pushNotice('Hãy rút bài đầu lượt trước!', 'MINT');
+      return;
+    }
 
     if (player.skipNextTurn && !game.shopBoomRollPending) {
       soundFX.playLose();
@@ -556,6 +771,7 @@ export default function App() {
     if (diceTimerRef.current) window.clearTimeout(diceTimerRef.current);
     const wasInSchool = Boolean(player.inSchool);
     const finalValue = Math.floor(Math.random() * 6) + 1;
+    triggerBoardDiceThrow(player, finalValue, 620);
     diceTimerRef.current = window.setTimeout(() => {
       const latest = gameRef.current;
       if (!latest) return;
@@ -572,7 +788,7 @@ export default function App() {
         pushNotice(`Gieo được ${finalValue} điểm!`, 'GOLD');
       }
       commitGameState(resolved);
-    }, 520);
+    }, 620);
   };
 
   const handleBoardNodeClick = (nodeId: string) => {
@@ -691,9 +907,10 @@ export default function App() {
         pushNotice(`Ngã rẽ! Còn ${next.remainingSteps} bước — chọn hướng tiếp.`, 'GOLD');
       }
 
-      // Tự động kích hoạt hiệu ứng thùng đồ bay hoặc hồi phục kỹ năng đúng 1 lần khi đặt chân tới ô!
+      // Tự động kích hoạt hiệu ứng thùng đồ bay, hồi phục kỹ năng hoặc thông báo ô +1/-1 thẻ khi đặt chân tới ô!
       triggerAutoCollectFX(next);
       triggerSkillRestoreFX(next);
+      triggerCardTileAlert(game, next, mover.id);
 
       if (next.phase === 'GAME_OVER') {
         soundFX.playVictory();
@@ -746,10 +963,24 @@ export default function App() {
 
   const handleSelectSessionPlayer = useCallback(
     (playerId: string) => {
-      if (!cardSession || cardSession.targetMode !== 'PLAYER') return;
-      handleSelectSessionTarget(playerId);
+      if (cardSession) {
+        if (cardSession.targetMode !== 'PLAYER') return;
+        handleSelectSessionTarget(playerId);
+        return;
+      }
+      if (
+        game &&
+        game.pendingSelection?.validPlayerIds?.includes(playerId) &&
+        canActAsCurrent(game)
+      ) {
+        soundFX.playClick();
+        const next = resolvePendingSelection(game, playerId);
+        triggerAutoCollectFX(next);
+        commitGameState(next);
+        if (next.phase === 'GAME_OVER') soundFX.playVictory();
+      }
     },
-    [cardSession, handleSelectSessionTarget]
+    [cardSession, game, canActAsCurrent, handleSelectSessionTarget, triggerAutoCollectFX, commitGameState]
   );
 
   const handleClearSessionTarget = useCallback(() => {
@@ -900,20 +1131,7 @@ export default function App() {
 
   const handleFlipComet = () => {
     if (!game || meteorTargetNodeId || !canActAsCurrent(game)) return;
-    soundFX.playCometStrike();
-    const next = flipNextCometCard(game);
-    const targetNode = next.activeCometReveal?.nodeId ?? null;
-    if (targetNode) {
-      setMeteorTargetNodeId(targetNode);
-      triggerShake();
-      if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
-      cometTimerRef.current = window.setTimeout(() => {
-        setMeteorTargetNodeId(null);
-        commitGameState(next);
-      }, 960);
-    } else {
-      commitGameState(next);
-    }
+    launchCometStrike(game);
   };
 
   const handleDismissComet = () => {
@@ -995,21 +1213,7 @@ export default function App() {
       ) {
         return;
       }
-      soundFX.playCometStrike();
-      const next = flipNextCometCard(latest);
-      const targetNode = next.activeCometReveal?.nodeId ?? null;
-      pushNotice('Sao Chổi đang lao xuống!', 'RED');
-      if (targetNode) {
-        setMeteorTargetNodeId(targetNode);
-        triggerShake();
-        if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
-        cometTimerRef.current = window.setTimeout(() => {
-          setMeteorTargetNodeId(null);
-          commitGameState(next);
-        }, 960);
-      } else {
-        commitGameState(next);
-      }
+      launchCometStrike(latest, 'Sao Chổi đang lao xuống!');
     }, 320);
 
     return () => {
@@ -1029,6 +1233,7 @@ export default function App() {
     meteorTargetNodeId,
     isOnlineMode,
     isRoomHost,
+    launchCometStrike,
   ]);
 
   // ==================== ĐỒNG HỒ ĐẾM NGƯỢC MỖI LƯỢT (15/30/60s) ====================
@@ -1220,21 +1425,7 @@ export default function App() {
           break;
         }
         case 'FLIP_COMET': {
-          soundFX.playCometStrike();
-          const next = flipNextCometCard(latest);
-          const targetNode = next.activeCometReveal?.nodeId ?? null;
-          if (targetNode) {
-            setMeteorTargetNodeId(targetNode);
-            triggerShake();
-            if (cometTimerRef.current) window.clearTimeout(cometTimerRef.current);
-            cometTimerRef.current = window.setTimeout(() => {
-              setMeteorTargetNodeId(null);
-              commitGameState(next);
-            }, 960);
-          } else {
-            commitGameState(next);
-          }
-          pushNotice(decision.reason, 'RED');
+          launchCometStrike(latest, decision.reason);
           break;
         }
         case 'DRAW_CARD': {
@@ -1255,6 +1446,7 @@ export default function App() {
           setGame((prev) => (prev ? { ...prev, isDiceRolling: true } : prev));
           const wasInSchool = Boolean(cur.inSchool);
           const finalValue = Math.floor(Math.random() * 6) + 1;
+          triggerBoardDiceThrow(cur, finalValue, 620);
           if (diceTimerRef.current) window.clearTimeout(diceTimerRef.current);
           diceTimerRef.current = window.setTimeout(() => {
             const currentLatest = gameRef.current;
@@ -1273,7 +1465,7 @@ export default function App() {
               pushNotice(`${cur.name} gieo được ${finalValue} điểm!`, 'GOLD');
             }
             commitGameState(resolved);
-          }, 520);
+          }, 620);
           break;
         }
         case 'MOVE_TO_NODE': {
@@ -1306,6 +1498,7 @@ export default function App() {
               }
               triggerAutoCollectFX(next);
               triggerSkillRestoreFX(next);
+              triggerCardTileAlert(latest, next, mover.id);
               if (next.phase === 'GAME_OVER') soundFX.playVictory();
               commitGameState(next);
             });
@@ -1367,6 +1560,8 @@ export default function App() {
     triggerShake,
     triggerAutoCollectFX,
     triggerSkillRestoreFX,
+    triggerCardTileAlert,
+    launchCometStrike,
     animatePawnPath,
     commitGameState,
   ]);
@@ -1605,10 +1800,15 @@ export default function App() {
             hoveredDropId={null}
             meteorTargetNodeId={meteorTargetNodeId}
             flyingCrate={flyingCrate}
+            cardTileAlert={cardTileAlert}
+            targetActionAlert={targetActionAlert}
+            boardDiceThrow={boardDiceThrow}
             shakeBoard={shakeBoard}
             notices={notices}
+            canActSelection={canActAsCurrent(game)}
             onNodeClick={handleBoardNodeClick}
             onPlayerTargetClick={handleSelectSessionPlayer}
+            onCancelPendingSelection={() => handleSelectTarget(null)}
           />
         </main>
 
@@ -1843,14 +2043,14 @@ export default function App() {
       {/* Mobile Slide-Over Players & Match Info Drawer (reuses full RightSidebar) */}
       {showMobilePanel && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/55"
+          className="lg:hidden fixed inset-0 z-50 flex justify-end bg-[#090c1c]/30 backdrop-blur-md"
           onClick={() => setShowMobilePanel(false)}
         >
           <div
-            className="w-[88vw] max-w-sm h-full bg-[#151933] shadow-2xl flex flex-col animate-pop-in"
+            className="w-[88vw] max-w-sm h-full bg-[#151933]/75 backdrop-blur-xl shadow-2xl flex flex-col animate-pop-in border-l border-white/15"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="shrink-0 px-3 py-2 bg-[#1b2042] border-b border-white/10 flex items-center justify-between">
+            <div className="shrink-0 px-3 py-2 bg-[#1b2042]/70 border-b border-white/10 flex items-center justify-between">
               <span className="font-display font-extrabold text-sm text-amber-300 flex items-center gap-1.5">
                 <Users className="w-4 h-4" />
                 Bảng thông tin trận đấu
@@ -1921,12 +2121,12 @@ export default function App() {
 
       {/* Slide-over Event Log Drawer (keeps main screen 100% scroll-free!) */}
       {showLogs && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/45" onClick={() => setShowLogs(false)}>
+        <div className="fixed inset-0 z-40 flex justify-end bg-[#090c1c]/28 backdrop-blur-md" onClick={() => setShowLogs(false)}>
           <div
-            className="w-full max-w-sm h-full bg-[#1a1f3d] border-l-[3px] border-[#0d1022] shadow-2xl flex flex-col animate-pop-in"
+            className="w-full max-w-sm h-full bg-[#1a1f3d]/75 backdrop-blur-xl border-l-[3px] border-[#0d1022]/80 shadow-2xl flex flex-col animate-pop-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3.5 bg-[#242a52] border-b-2 border-[#0d1022] flex items-center justify-between">
+            <div className="px-4 py-3.5 bg-[#242a52]/70 border-b-2 border-[#0d1022]/70 flex items-center justify-between">
               <div className="flex items-center gap-2 font-display font-extrabold text-lg text-amber-300">
                 <ScrollText className="w-5 h-5" />
                 Nhật ký trận đấu

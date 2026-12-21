@@ -6,9 +6,9 @@ interface RulesModalProps {
 
 export function RulesModal({ onClose }: RulesModalProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-      <div className="w-full max-w-3xl max-h-[88vh] bg-[#fffaf0] text-slate-900 rounded-3xl border-[3px] border-[#1d2142] comic-shadow flex flex-col overflow-hidden animate-pop-in">
-        <div className="px-6 py-4 bg-amber-300 border-b-[3px] border-[#1d2142] flex items-center justify-between gap-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/32 backdrop-blur-md">
+      <div className="w-full max-w-3xl max-h-[88vh] bg-[#fffaf0]/82 backdrop-blur-xl text-slate-900 rounded-3xl border-[3px] border-[#1d2142]/90 comic-shadow flex flex-col overflow-hidden animate-pop-in">
+        <div className="px-6 py-4 bg-amber-300/80 backdrop-blur-md border-b-[3px] border-[#1d2142]/80 flex items-center justify-between gap-4">
           <h2 className="font-display font-extrabold text-2xl text-[#1d2142]">
             Hướng Dẫn Luật Chơi
           </h2>

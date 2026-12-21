@@ -261,6 +261,7 @@ export interface PendingSelection {
     | 'TARGET_PLAYER_PUSH'
     | 'TARGET_PLAYER_RAM_DISCARD'
     | 'TARGET_DIRECTION_PUSH_2'
+    | 'TARGET_KICK_DIRECTION'
     | 'TARGET_PLAYER_PULL_TO_BUS'
     | 'TARGET_PLAYER_TRADE_1_FOR_2'
     | 'TARGET_PLAYER_HELP_ROLL'
@@ -293,6 +294,8 @@ export interface PendingSelection {
   sourceCardId?: string;
   sourceSkill?: boolean;
   pendingTargetPlayerId?: string;
+  pendingTileNodeId?: string;
+  pendingFromNodeId?: string;
   validDiceValues?: number[];
   validPlayerIds?: string[];
   validNodeIds?: string[];
@@ -328,6 +331,19 @@ export interface FloatingNotice {
   nodeId?: string;
   text: string;
   tone: 'GOLD' | 'RED' | 'BLUE' | 'MINT' | 'PURPLE';
+}
+
+export interface CardTileAlert {
+  id: string;
+  kind: 'ADD' | 'DROP' | 'IMMUNE' | 'EMPTY';
+  playerName: string;
+  cardName?: string;
+}
+
+export interface TargetActionAlert {
+  id: string;
+  text: string;
+  tone: 'RED' | 'PURPLE' | 'BLUE' | 'GOLD';
 }
 
 export interface AutoCollectEvent {
@@ -387,7 +403,7 @@ export interface GameLogEntry {
   tone: 'INFO' | 'ACTION' | 'COMET' | 'STEAL' | 'SKILL' | 'WIN';
 }
 
-export type TotalCratesOption = 20 | 25 | 30;
+export type TotalCratesOption = number;
 export type TurnDurationOption = 15 | 30 | 60;
 
 export interface GameSettings {
@@ -438,6 +454,14 @@ export interface GameState {
   revealedTopCard?: EquipmentCardDef | null;
   logs: GameLogEntry[];
   settings: GameSettings;
+}
+
+export interface BoardDiceThrow {
+  id: string;
+  value: number;
+  rolling: boolean;
+  rollerName: string;
+  rollerColor: string;
 }
 
 export interface SetupPlayerDraft {

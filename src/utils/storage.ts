@@ -1,4 +1,4 @@
-import { BOARD_NODE_MAP } from '../data/boardMap';
+import { BOARD_NODE_MAP, clampTotalCrates } from '../data/boardMap';
 import { isValidEquipmentCard } from '../data/equipmentCards';
 import { normalizeZodiacId } from '../data/zodiacs';
 import { GameSettings, GameState } from '../types/game';
@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   allowDuplicateZodiacs: false,
   showMoveHints: true,
   privacyGuard: true,
-  totalCrates: 30,
+  totalCrates: 32,
   turnDurationSeconds: 60,
 };
 
@@ -52,6 +52,7 @@ export function loadGameState(): GameState | null {
       ...p,
       zodiacId: normalizeZodiacId(p.zodiacId),
     }));
+    parsed.activeCometReveal = null;
     return parsed;
   } catch {
     return null;
@@ -78,7 +79,9 @@ export function loadSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    merged.totalCrates = clampTotalCrates(merged.totalCrates);
+    return merged;
   } catch {
     return DEFAULT_SETTINGS;
   }

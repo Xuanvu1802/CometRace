@@ -1,5 +1,5 @@
-import { Bot, Package, Sparkles, User, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Bot, Layers, MinusCircle, Package, PlusCircle, ShieldCheck, Sparkles, User, X, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BOARD_EDGES,
   BOARD_IMAGE_HEIGHT,
@@ -23,11 +23,14 @@ import {
 } from '../game/engine';
 import {
   AutoCollectEvent,
+  BoardDiceThrow,
   BoardNode,
   CardPlaySession,
+  CardTileAlert,
   FloatingNotice,
   GameState,
   ShopState,
+  TargetActionAlert,
 } from '../types/game';
 import { ZodiacPawn } from './ZodiacPawn';
 
@@ -41,10 +44,101 @@ interface BoardCanvasProps {
   hoveredDropId: string | null;
   meteorTargetNodeId: string | null;
   flyingCrate: AutoCollectEvent | null;
+  cardTileAlert?: CardTileAlert | null;
+  targetActionAlert?: TargetActionAlert | null;
+  boardDiceThrow?: BoardDiceThrow | null;
   shakeBoard: boolean;
   notices: FloatingNotice[];
+  canActSelection?: boolean;
   onNodeClick: (nodeId: string) => void;
   onPlayerTargetClick?: (playerId: string) => void;
+  onCancelPendingSelection?: () => void;
+}
+
+const DICE_PIPS: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [[27, 27], [73, 73]],
+  3: [[27, 27], [50, 50], [73, 73]],
+  4: [[27, 27], [73, 27], [27, 73], [73, 73]],
+  5: [[27, 27], [73, 27], [50, 50], [27, 73], [73, 73]],
+  6: [[27, 23], [73, 23], [27, 50], [73, 50], [27, 77], [73, 77]],
+};
+
+function ThrownDiceOverlay({ diceThrow }: { diceThrow: BoardDiceThrow }) {
+  const [displayFace, setDisplayFace] = useState<number>(diceThrow.value);
+
+  useEffect(() => {
+    if (!diceThrow.rolling) {
+      setDisplayFace(diceThrow.value);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setDisplayFace((prev) => ((prev + Math.floor(Math.random() * 5)) % 6) + 1);
+    }, 68);
+    return () => window.clearInterval(id);
+  }, [diceThrow.id, diceThrow.rolling, diceThrow.value]);
+
+  const pips = DICE_PIPS[displayFace] ?? DICE_PIPS[1];
+  const isSix = !diceThrow.rolling && displayFace === 6;
+
+  return (
+    <div className="pointer-events-none fixed sm:absolute inset-0 z-40 flex flex-col items-center justify-center">
+      <div className={diceThrow.rolling ? '' : 'animate-dice-fade-exit'}>
+        <div className="relative flex flex-col items-center">
+          {/* Grounded shadow underneath airborne die */}
+          <div
+            className={
+              diceThrow.rolling
+                ? 'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-6 rounded-full bg-slate-950/70 blur-[4px] animate-dice-shadow-arc'
+                : 'absolute top-1/2 left-1/2 -translate-x-1/2 translate-y-[26px] w-16 h-5 rounded-full bg-slate-950/45 blur-[4px]'
+            }
+          />
+
+          {/* Golden shockwave ring on landing */}
+          {!diceThrow.rolling && (
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-4 border-amber-300 bg-amber-300/20 animate-dice-land-ring" />
+          )}
+
+          {/* 3D comic-style tossed die */}
+          <div
+            className={`relative w-[68px] h-[68px] sm:w-[82px] sm:h-[82px] rounded-2xl bg-gradient-to-br from-[#fffdf7] via-[#fff6e3] to-[#ead9b7] border-[3.5px] border-[#12152c] shadow-[0_8px_0_#12152c,0_16px_28px_rgba(0,0,0,0.45)] flex items-center justify-center ${
+              diceThrow.rolling ? 'animate-dice-throw-arc' : 'animate-dice-result-bounce'
+            }`}
+          >
+            <svg viewBox="0 0 100 100" className="w-[54px] h-[54px] sm:w-[66px] sm:h-[66px]">
+              {pips.map(([cx, cy], idx) => (
+                <g key={idx}>
+                  <circle cx={cx} cy={cy + 1.5} r={10.5} fill="rgba(15,23,42,0.18)" />
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={10.2}
+                    fill={isSix ? '#dc2626' : '#1d2142'}
+                  />
+                  <circle cx={cx - 2.6} cy={cy - 2.6} r={2.6} fill="rgba(255,255,255,0.42)" />
+                </g>
+              ))}
+            </svg>
+          </div>
+
+          {/* Roller name & result tag */}
+          <div
+            className="mt-4 px-3 py-1 rounded-full bg-[#141831]/78 backdrop-blur-md border-2 text-white font-display font-extrabold text-xs sm:text-sm shadow-lg whitespace-nowrap flex items-center gap-1.5"
+            style={{ borderColor: diceThrow.rolling ? '#fbbf24' : diceThrow.rollerColor || '#fbbf24' }}
+          >
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/80"
+              style={{ backgroundColor: diceThrow.rollerColor }}
+            />
+            <span>{diceThrow.rollerName}</span>
+            <span className="text-amber-300 tabular-nums">
+              {diceThrow.rolling ? 'đang ném…' : `ra ${diceThrow.value} điểm!`}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -123,35 +217,44 @@ function getNodeEllipse(node: BoardNode): { rx: number; ry: number } {
 function renderTileRuleBadge(node: BoardNode, rx: number, ry: number, shop?: ShopState) {
   switch (node.type) {
     case 'SHOP': {
+      const isGoldenMall = node.shopId === 'shop_14';
       return (
         <g pointerEvents="none">
           <ellipse
             rx={rx - 4.5}
             ry={ry - 4.5}
             fill="none"
-            stroke={shop?.destroyed ? '#ef4444' : 'rgba(15,23,42,0.4)'}
-            strokeWidth={1.8}
+            stroke={shop?.destroyed ? '#ef4444' : isGoldenMall ? '#fde047' : 'rgba(15,23,42,0.4)'}
+            strokeWidth={isGoldenMall ? 2.4 : 1.8}
           />
           <rect
-            x={-15.5}
+            x={isGoldenMall ? -16.5 : -15.5}
             y={-10}
-            width={31}
+            width={isGoldenMall ? 33 : 31}
             height={20}
             rx={10}
-            fill={shop?.destroyed ? '#7f1d1d' : shop && shop.crates > 0 ? '#0f172a' : '#475569'}
-            fillOpacity={0.88}
-            stroke={shop?.destroyed ? '#fca5a5' : '#ffffff'}
+            fill={
+              shop?.destroyed
+                ? '#7f1d1d'
+                : isGoldenMall
+                  ? '#b45309'
+                  : shop && shop.crates > 0
+                    ? '#0f172a'
+                    : '#475569'
+            }
+            fillOpacity={0.9}
+            stroke={shop?.destroyed ? '#fca5a5' : isGoldenMall ? '#fef08a' : '#ffffff'}
             strokeWidth={1.5}
           />
           <text
             y={0.8}
             textAnchor="middle"
             dominantBaseline="central"
-            fontSize={shop?.destroyed ? 13.5 : 12}
+            fontSize={shop?.destroyed ? 13.5 : isGoldenMall ? 13 : 12}
             fontWeight={900}
-            fill={shop?.destroyed ? '#fca5a5' : shop && shop.crates > 0 ? '#fef08a' : '#e2e8f0'}
+            fill={shop?.destroyed ? '#fca5a5' : isGoldenMall || (shop && shop.crates > 0) ? '#fef08a' : '#e2e8f0'}
           >
-            {shop?.destroyed ? '×' : shop && shop.crates > 0 ? `×${shop.crates}` : '0'}
+            {shop?.destroyed ? '×' : isGoldenMall ? '★' : shop && shop.crates > 0 ? `×${shop.crates}` : '0'}
           </text>
         </g>
       );
@@ -372,10 +475,15 @@ export function BoardCanvas({
   hoveredDropId,
   meteorTargetNodeId,
   flyingCrate,
+  cardTileAlert,
+  targetActionAlert,
+  boardDiceThrow,
   shakeBoard,
   notices,
+  canActSelection = true,
   onNodeClick,
   onPlayerTargetClick,
+  onCancelPendingSelection,
 }: BoardCanvasProps) {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
@@ -458,22 +566,56 @@ export function BoardCanvas({
     [game, cardSession]
   );
 
+  const activeMapSelection = useMemo(() => {
+    const sel = game.pendingSelection;
+    if (!sel || !canActSelection || cardSession || currentPlayer.isBot) return null;
+    if (
+      sel.kind === 'DISCARD_EXCESS' ||
+      sel.kind === 'DISCARD_ONE' ||
+      sel.kind === 'CHOOSE_DICE_VALUE'
+    ) {
+      return null;
+    }
+    const hasMapTargets =
+      (sel.validNodeIds?.length ?? 0) > 0 ||
+      (sel.validShopIds?.length ?? 0) > 0 ||
+      (sel.validPlayerIds?.length ?? 0) > 0;
+    return hasMapTargets ? sel : null;
+  }, [game.pendingSelection, canActSelection, cardSession, currentPlayer.isBot]);
+
   const selectionNodeIds = useMemo(() => {
     const set = new Set<string>();
-    if (game.pendingSelection) {
-      if (game.pendingSelection.validNodeIds) {
-        game.pendingSelection.validNodeIds.forEach((id) => set.add(id));
+    if (activeMapSelection) {
+      if (activeMapSelection.validNodeIds) {
+        activeMapSelection.validNodeIds.forEach((id) => set.add(id));
       }
-      if (game.pendingSelection.validShopIds) {
-        game.pendingSelection.validShopIds.forEach((sid) => {
-          const s = shopById[sid];
-          if (s) set.add(s.nodeId);
+      if (activeMapSelection.validShopIds) {
+        activeMapSelection.validShopIds.forEach((sid) => {
+          const bp = SHOP_BLUEPRINT_MAP[sid];
+          if (bp) {
+            bp.entryNodeIds.forEach((eid) => set.add(eid));
+          } else {
+            const s = shopById[sid];
+            if (s) set.add(s.nodeId);
+          }
         });
       }
     }
     sessionNodeIds.forEach((id) => set.add(id));
     return set;
-  }, [game.pendingSelection, shopById, sessionNodeIds]);
+  }, [activeMapSelection, shopById, sessionNodeIds]);
+
+  const selectionPlayerIds = useMemo(() => {
+    const set = new Set<string>();
+    if (activeMapSelection?.validPlayerIds) {
+      activeMapSelection.validPlayerIds.forEach((id) => set.add(id));
+    }
+    return set;
+  }, [activeMapSelection]);
+
+  const isSelectionRequired = Boolean(
+    activeMapSelection && activeMapSelection.kind === 'TARGET_KICK_DIRECTION'
+  );
 
   const playersByNode = useMemo(() => {
     const map: Record<string, typeof game.players> = {};
@@ -543,6 +685,12 @@ export function BoardCanvas({
             <stop offset="62%" stopColor="#fb923c" stopOpacity="0.62" />
             <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
           </radialGradient>
+          <linearGradient id="blueIceBridgeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#1e40af" />
+            <stop offset="35%" stopColor="#2563eb" />
+            <stop offset="72%" stopColor="#3b82f6" />
+            <stop offset="100%" stopColor="#0ea5e9" />
+          </linearGradient>
         </defs>
 
         {/* Full-resolution illustrated game board */}
@@ -555,6 +703,23 @@ export function BoardCanvas({
           preserveAspectRatio="none"
         />
 
+        {/* Vertical illustrated bridge: Đường Cờ Xanh (t-5) → top of Tiệm Băng Kính (shop_19) */}
+        <g pointerEvents="none">
+          {/* Outer dark outline rails */}
+          <rect x={684} y={60} width={28} height={17} fill="#111827" />
+          {/* Crisp white side rails matching the board art */}
+          <rect x={686.5} y={60} width={23} height={17} fill="#f8fafc" />
+          {/* Inner dark seam bordering the colored walkway */}
+          <rect x={690} y={60} width={16} height={17} fill="#172554" />
+          {/* Solid blue walkway fill matching Đường Cờ Xanh */}
+          <rect x={691} y={60} width={14} height={17} fill="url(#blueIceBridgeGrad)" />
+          {/* Subtle highlight plank lines inside the bridge for illustrated depth */}
+          <line x1={691.5} y1={66.5} x2={704.5} y2={66.5} stroke="#93c5fd" strokeWidth={1.1} opacity={0.45} />
+          <line x1={691.5} y1={71.5} x2={704.5} y2={71.5} stroke="#1e3a8a" strokeWidth={1.1} opacity={0.45} />
+          {/* Top rim cap tucked neatly against bottom white border of t-5 */}
+          <path d="M 683 60 Q 698 63.5 713 60" fill="none" stroke="#111827" strokeWidth={1.8} opacity={0.65} />
+        </g>
+
         {/* Dynamic hover route preview path highlight */}
         {previewPath.size > 0 && (
           <g pointerEvents="none">
@@ -564,6 +729,32 @@ export function BoardCanvas({
               const a = BOARD_NODE_MAP[edge.from];
               const b = BOARD_NODE_MAP[edge.to];
               if (!a || !b) return null;
+              const isBlueIceLink = key === 'c-1|t-5';
+              if (isBlueIceLink) {
+                return (
+                  <g key={`preview-${key}`}>
+                    <line
+                      x1={698}
+                      y1={41}
+                      x2={698}
+                      y2={79}
+                      stroke="#facc15"
+                      strokeWidth={22}
+                      strokeLinecap="round"
+                      opacity={0.5}
+                    />
+                    <line
+                      x1={698}
+                      y1={41}
+                      x2={698}
+                      y2={79}
+                      stroke="#fef08a"
+                      strokeWidth={6}
+                      strokeLinecap="round"
+                    />
+                  </g>
+                );
+              }
               return (
                 <g key={`preview-${key}`}>
                   <line
@@ -602,17 +793,27 @@ export function BoardCanvas({
             const hw = w / 2;
             const hh = h / 2;
             const isReachable = !cardSession && Boolean(reachableMap[nodeId]);
-            const isSelectableTarget = selectionNodeIds.has(nodeId);
+            const isSelectionShop = Boolean(activeMapSelection?.validShopIds?.includes(shop.id));
+            const isSelectableTarget =
+              isSelectionShop || bp.entryNodeIds.some((eid) => selectionNodeIds.has(eid));
             const isDragShopTarget = Boolean(activeDragTargets?.shopIds.includes(shop.id));
-            const isHovered = hoveredNodeId === nodeId;
+            const isHovered =
+              hoveredNodeId === nodeId ||
+              Boolean(hoveredNodeId && bp.entryNodeIds.includes(hoveredNodeId));
             const isTiebreakerShop = game.isTiebreaker && game.tiebreakerShopId === shop.id;
             const isSessionSelected = Boolean(
               cardSession && cardSession.targetMode === 'SHOP' && cardSession.selectedTargetId === shop.id
             );
+            const isSelectionDimmed = Boolean(
+              activeMapSelection?.validShopIds &&
+                activeMapSelection.validShopIds.length > 0 &&
+                !isSelectionShop
+            );
             const isSessionDimmed = Boolean(
-              cardSession &&
+              (cardSession &&
                 (cardSession.targetMode === 'SHOP' || cardSession.targetMode === 'NODE') &&
-                !sessionNodeIds.has(nodeId)
+                !sessionNodeIds.has(nodeId)) ||
+                isSelectionDimmed
             );
             const interactive = isReachable || isSelectableTarget || isDragShopTarget;
             const showHighlight = interactive || isSessionSelected || isHovered || isTiebreakerShop;
@@ -664,13 +865,23 @@ export function BoardCanvas({
                   </g>
                 )}
 
-                {/* Uniform-size live crate dock — visually hides 1 crate immediately when taken! */}
-                {!shop.destroyed && (() => {
+                {/* Uniform-size live crate dock — hidden on Siêu Thị Vàng (shop_14) */}
+                {!shop.destroyed && shop.id !== 'shop_14' && (() => {
                   const totalSlots = Math.max(shop.initialCrates, shop.crates, 1);
                   const isVertical = w <= 78;
-                  const gap = isVertical ? 23 : 26;
-                  const dockW = isVertical ? 34 : totalSlots * gap + 10;
-                  const dockH = isVertical ? totalSlots * gap + 10 : 26;
+                  const useGrid2x2 = !isVertical && totalSlots >= 4 && w < 126;
+                  const gapX = 26;
+                  const gapY = isVertical ? 23 : 21;
+                  const dockW = isVertical
+                    ? 34
+                    : useGrid2x2
+                      ? 2 * gapX + 10
+                      : totalSlots * gapX + 10;
+                  const dockH = isVertical
+                    ? totalSlots * gapY + 10
+                    : useGrid2x2
+                      ? Math.ceil(totalSlots / 2) * gapY + 10
+                      : 26;
                   const dockY = isVertical ? -4 : -Math.min(14, hh * 0.24);
                   return (
                     <g transform={`translate(0, ${dockY})`} pointerEvents="none">
@@ -685,12 +896,24 @@ export function BoardCanvas({
                         strokeWidth={1.8}
                       />
                       {Array.from({ length: totalSlots }).map((_, idx) => {
-                        const offset = (idx - (totalSlots - 1) / 2) * gap;
+                        let slotX = -1.4;
+                        let slotY = 1.2;
+                        if (isVertical) {
+                          slotY = (idx - (totalSlots - 1) / 2) * gapY + 1.2;
+                        } else if (useGrid2x2) {
+                          const rows = Math.ceil(totalSlots / 2);
+                          const col = idx % 2;
+                          const row = Math.floor(idx / 2);
+                          slotX = (col - 0.5) * gapX - 1.4;
+                          slotY = (row - (rows - 1) / 2) * gapY + 1.2;
+                        } else {
+                          slotX = (idx - (totalSlots - 1) / 2) * gapX - 1.4;
+                        }
                         return (
                           <UniformCrateSlot
                             key={idx}
-                            x={isVertical ? -1.4 : offset - 1.4}
-                            y={isVertical ? offset + 1.2 : 1.2}
+                            x={slotX}
+                            y={slotY}
                             filled={idx < shop.crates}
                           />
                         );
@@ -728,6 +951,32 @@ export function BoardCanvas({
                   <g transform={`translate(${-hw + 12}, ${-hh + 12})`} pointerEvents="none">
                     <circle r={13} fill="#0ea5e9" stroke="#ffffff" strokeWidth={2.6} />
                     <path d="M 0 -6 L 4.8 -3.4 V 1.2 C 4.8 4.4 2.4 6.2 0 7.4 C -2.4 6.2 -4.8 4.4 -4.8 1.2 V -3.4 Z" fill="#ffffff" />
+                  </g>
+                )}
+
+                {/* Direct-on-map selection badge on eligible shops */}
+                {isSelectionShop && (
+                  <g transform={`translate(0, ${-hh + 6})`} pointerEvents="none" className="animate-target-pulse">
+                    <rect
+                      x={-28}
+                      y={-10}
+                      width={56}
+                      height={20}
+                      rx={10}
+                      fill="#0ea5e9"
+                      stroke="#ffffff"
+                      strokeWidth={2.2}
+                    />
+                    <text
+                      y={0.8}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={9.5}
+                      fontWeight={900}
+                      fill="#ffffff"
+                    >
+                      CHỌN
+                    </text>
                   </g>
                 )}
 
@@ -903,6 +1152,35 @@ export function BoardCanvas({
                 )}
 
                 {/* Step / Junction badge on destination tile when reachable */}
+                {activeMapSelection?.validNodeIds?.includes(node.id) && (
+                  <g transform={`translate(0, ${-ry - 11})`} pointerEvents="none" className="animate-target-pulse">
+                    <rect
+                      x={activeMapSelection.kind === 'TARGET_KICK_DIRECTION' ? -30 : -24}
+                      y={-9.5}
+                      width={activeMapSelection.kind === 'TARGET_KICK_DIRECTION' ? 60 : 48}
+                      height={19}
+                      rx={9.5}
+                      fill={activeMapSelection.kind === 'TARGET_KICK_DIRECTION' ? '#f43f5e' : '#0ea5e9'}
+                      stroke="#ffffff"
+                      strokeWidth={2}
+                    />
+                    <text
+                      y={0.6}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={8.8}
+                      fontWeight={900}
+                      fill="#ffffff"
+                    >
+                      {activeMapSelection.kind === 'TARGET_KICK_DIRECTION'
+                        ? 'ĐÁ VĂNG'
+                        : activeMapSelection.kind === 'TARGET_DIRECTION_PUSH_2'
+                          ? 'ĐẨY TỚI'
+                          : 'CHỌN'}
+                    </text>
+                  </g>
+                )}
+
                 {isReachable && game.settings.showMoveHints && destinationChoiceMap[node.id] && (() => {
                   const destChoice = destinationChoiceMap[node.id];
                   const isFork = destChoice.stopReason === 'JUNCTION' && game.remainingSteps > destChoice.steps;
@@ -1040,10 +1318,12 @@ export function BoardCanvas({
                 const { px, py, scale: pawnScale } = layoutMap[player.id];
                 const isCurrent = player.id === currentPlayer.id;
                 const isHopping = hoppingPlayerId === player.id;
+                const isSelectablePendingPawn = selectionPlayerIds.has(player.id);
                 const isTargetPawn = Boolean(
-                  (activeDragTargets &&
-                    (activeDragTargets.playerIds.includes(player.id) ||
-                      (activeDragTargets.canDropSelf && isCurrent))) ||
+                  isSelectablePendingPawn ||
+                    (activeDragTargets &&
+                      (activeDragTargets.playerIds.includes(player.id) ||
+                        (activeDragTargets.canDropSelf && isCurrent))) ||
                     (cardSession?.targetMode === 'PLAYER' &&
                       cardSession.validPlayerIds.includes(player.id))
                 );
@@ -1054,12 +1334,14 @@ export function BoardCanvas({
                 const isHoveredPawn =
                   hoveredDropId === `player:${player.id}` || (hoveredDropId === 'self' && isCurrent);
                 const isSessionPlayerClickable = Boolean(
-                  cardSession?.targetMode === 'PLAYER' &&
-                    cardSession.validPlayerIds.includes(player.id)
+                  isSelectablePendingPawn ||
+                    (cardSession?.targetMode === 'PLAYER' &&
+                      cardSession.validPlayerIds.includes(player.id))
                 );
                 const isPawnDimmed = Boolean(
-                  cardSession?.targetMode === 'PLAYER' &&
-                    !cardSession.validPlayerIds.includes(player.id)
+                  (cardSession?.targetMode === 'PLAYER' &&
+                    !cardSession.validPlayerIds.includes(player.id)) ||
+                    (selectionPlayerIds.size > 0 && !isSelectablePendingPawn)
                 );
                 const hasShield = Boolean(
                   player.shieldComet || player.shieldPush || player.shieldLoseCrate
@@ -1106,63 +1388,25 @@ export function BoardCanvas({
           })()}
         </g>
 
-        {/* Comet Meteor Impact with Layered Glowing Tail */}
+        {/* Comet Meteor Impact using uploaded meteor illustration */}
         {meteorTargetNodeId && BOARD_NODE_MAP[meteorTargetNodeId] && (() => {
           const t = BOARD_NODE_MAP[meteorTargetNodeId];
           return (
-            <g transform={`translate(${t.x}, ${t.y}) scale(1.22)`} pointerEvents="none">
+            <g transform={`translate(${t.x}, ${t.y}) scale(1.18)`} pointerEvents="none">
               <g className="animate-comet-shockwave">
-                <circle r={42} fill="#fef08a" fillOpacity={0.28} stroke="#fb923c" strokeWidth={8} />
-                <circle r={28} fill="none" stroke="#ffffff" strokeWidth={4} />
+                <circle r={44} fill="#fef08a" fillOpacity={0.3} stroke="#fb923c" strokeWidth={8} />
+                <circle r={29} fill="none" stroke="#ffffff" strokeWidth={4} />
               </g>
               <g className="animate-meteor-drop">
-                <path
-                  d="M 350 -350 Q 210 -265 110 -165 Q 50 -105 -20 -18 Q -32 8 -8 24 Q 18 32 34 12 Q 112 -52 178 -118 Q 268 -212 350 -350 Z"
-                  fill="url(#cometOuterTailGrad)"
+                <circle r={54} fill="url(#cometHeadGlow)" opacity={0.85} />
+                <image
+                  href="/assets/aistudio/e35ffa6a-d664-4654-b402-26493c2d707a_a3f8cd5f.png"
+                  x={-106}
+                  y={-179}
+                  width={360}
+                  height={240}
+                  preserveAspectRatio="xMidYMid meet"
                 />
-                <path
-                  d="M 275 -290 Q 170 -205 90 -130 L 34 -42 Q 108 -102 185 -186 Q 235 -236 275 -290 Z"
-                  fill="#fb923c"
-                  fillOpacity={0.48}
-                />
-                <path
-                  d="M 290 -240 Q 202 -170 112 -74 L 46 -22 Q 130 -88 212 -162 Q 258 -204 290 -240 Z"
-                  fill="#fde047"
-                  fillOpacity={0.4}
-                />
-                <path
-                  d="M 285 -285 Q 158 -195 72 -106 Q 28 -58 -10 -12 L 16 14 Q 62 -28 112 -76 Q 196 -160 285 -285 Z"
-                  fill="url(#cometMidTailGrad)"
-                />
-                <path
-                  d="M 215 -215 Q 112 -128 32 -42 L -4 -6 L 8 6 Q 44 -30 128 -112 Q 178 -164 215 -215 Z"
-                  fill="url(#cometCoreTailGrad)"
-                />
-                <circle cx={92} cy={-122} r={7} fill="#fde047" opacity={0.95} />
-                <circle cx={142} cy={-114} r={5.5} fill="#fb923c" opacity={0.9} />
-                <circle cx={158} cy={-186} r={6} fill="#fef08a" opacity={0.85} />
-                <circle cx={206} cy={-194} r={4.5} fill="#fde047" opacity={0.8} />
-                <circle cx={232} cy={-262} r={5} fill="#fb7185" opacity={0.72} />
-                <circle cx={116} cy={-78} r={4} fill="#ffffff" opacity={0.95} />
-                <circle cx={268} cy={-246} r={3.5} fill="#fef08a" opacity={0.68} />
-                <circle cx={72} cy={-46} r={3.5} fill="#ffffff" opacity={0.95} />
-                <path
-                  d="M 184 -156 L 187 -146 L 197 -143 L 187 -140 L 184 -130 L 181 -140 L 171 -143 L 181 -146 Z"
-                  fill="#ffffff"
-                  opacity={0.95}
-                />
-                <path
-                  d="M 122 -148 L 124 -141 L 131 -139 L 124 -137 L 122 -130 L 120 -137 L 113 -139 L 120 -141 Z"
-                  fill="#fef08a"
-                  opacity={0.92}
-                />
-                <circle r={58} fill="url(#cometHeadGlow)" />
-                <circle r={27} fill="#ea580c" stroke="#1d2142" strokeWidth={4} />
-                <circle r={22} fill="#f97316" stroke="#fef08a" strokeWidth={3.5} />
-                <circle cx={8} cy={-8} r={5.5} fill="#c2410c" opacity={0.7} />
-                <circle cx={10} cy={9} r={4} fill="#c2410c" opacity={0.6} />
-                <circle cx={-5} cy={5} r={12.5} fill="#fef08a" />
-                <circle cx={-7} cy={7} r={7.5} fill="#ffffff" />
               </g>
             </g>
           );
@@ -1192,15 +1436,118 @@ export function BoardCanvas({
         );
       })()}
 
+      {/* Thrown Card Tile (+1 / -1 Thẻ) 1s Notification Box */}
+      {cardTileAlert && (() => {
+        const isAdd = cardTileAlert.kind === 'ADD';
+        const isDrop = cardTileAlert.kind === 'DROP';
+        const isImmune = cardTileAlert.kind === 'IMMUNE';
+        const borderCls = isAdd
+          ? 'border-emerald-300 shadow-[0_12px_36px_rgba(16,185,129,0.45)]'
+          : isDrop
+            ? 'border-rose-300 shadow-[0_12px_36px_rgba(244,63,94,0.45)]'
+            : isImmune
+              ? 'border-sky-300 shadow-[0_12px_36px_rgba(56,189,248,0.4)]'
+              : 'border-slate-300/80 shadow-[0_12px_32px_rgba(15,23,42,0.5)]';
+        const bgCls = isAdd
+          ? 'bg-emerald-950/78'
+          : isDrop
+            ? 'bg-rose-950/78'
+            : isImmune
+              ? 'bg-sky-950/78'
+              : 'bg-slate-900/78';
+        const iconWrapCls = isAdd
+          ? 'bg-emerald-400 text-slate-950'
+          : isDrop
+            ? 'bg-rose-500 text-white'
+            : isImmune
+              ? 'bg-sky-400 text-slate-950'
+              : 'bg-slate-500 text-white';
+        const titleColor = isAdd
+          ? 'text-emerald-300'
+          : isDrop
+            ? 'text-rose-300'
+            : isImmune
+              ? 'text-sky-300'
+              : 'text-slate-200';
+        const title = isAdd
+          ? '+1 THẺ'
+          : isImmune
+            ? 'MIỄN NHIỄM -1 THẺ'
+            : '-1 THẺ';
+        const subtitle = cardTileAlert.playerName;
+
+        return (
+          <div
+            key={cardTileAlert.id}
+            className={`pointer-events-none absolute top-1/2 left-1/2 z-50 animate-card-tile-popup flex items-center gap-3 px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl ${bgCls} backdrop-blur-xl border-2 ${borderCls} text-white min-w-[165px] max-w-[85%]`}
+          >
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border-2 border-[#0e1124] shadow-md ${iconWrapCls}`}>
+              {isAdd ? (
+                <PlusCircle className="w-5 h-5 sm:w-6 sm:h-6" />
+              ) : isDrop ? (
+                <MinusCircle className="w-5 h-5 sm:w-6 sm:h-6" />
+              ) : isImmune ? (
+                <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
+              ) : (
+                <Layers className="w-5 h-5 sm:w-6 sm:h-6" />
+              )}
+            </div>
+            <div className="min-w-0 leading-tight">
+              <div className={`font-display font-extrabold text-base sm:text-lg tracking-wide whitespace-nowrap ${titleColor}`}>
+                {title}
+              </div>
+              <div className="text-[11px] sm:text-xs font-semibold text-white/90 truncate max-w-[180px] sm:max-w-[240px]">
+                {subtitle}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Target Action Alert: who used which card/skill on whom */}
+      {targetActionAlert && (
+        <div
+          key={targetActionAlert.id}
+          className={`pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-50 animate-pop-in flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl backdrop-blur-xl border-2 text-white shadow-2xl max-w-[90%] ${
+            targetActionAlert.tone === 'RED'
+              ? 'bg-rose-950/82 border-rose-300/95'
+              : targetActionAlert.tone === 'PURPLE'
+                ? 'bg-purple-950/82 border-purple-300/95'
+                : targetActionAlert.tone === 'BLUE'
+                  ? 'bg-sky-950/82 border-sky-300/95'
+                  : 'bg-amber-950/82 border-amber-300/95'
+          }`}
+        >
+          <Zap
+            className={`w-4 h-4 shrink-0 ${
+              targetActionAlert.tone === 'RED'
+                ? 'text-rose-300'
+                : targetActionAlert.tone === 'PURPLE'
+                  ? 'text-purple-300'
+                  : targetActionAlert.tone === 'BLUE'
+                    ? 'text-sky-300'
+                    : 'text-amber-300'
+            }`}
+          />
+          <span className="font-display font-bold text-[11.5px] sm:text-[13px] leading-snug text-white">
+            {targetActionAlert.text}
+          </span>
+        </div>
+      )}
+
       {/* Hover Tooltip */}
       {hoveredNode && !activeDragTargets && (
-        <div className="pointer-events-none absolute top-2 left-2 z-20 max-w-[180px] sm:max-w-[235px] rounded-xl bg-[#141831]/94 border-2 border-amber-300/80 px-2.5 py-1.5 sm:px-3 sm:py-2 text-white shadow-lg">
+        <div className="pointer-events-none absolute top-2 left-2 z-20 max-w-[180px] sm:max-w-[235px] rounded-xl bg-[#141831]/68 backdrop-blur-md border-2 border-amber-300/80 px-2.5 py-1.5 sm:px-3 sm:py-2 text-white shadow-lg">
           <div className="font-display font-bold text-[11px] sm:text-sm text-amber-300 leading-tight">
             {hoveredShop ? hoveredShop.name : hoveredNode.label}
           </div>
           <div className="text-[9.5px] sm:text-[10.5px] text-indigo-100/90 mt-0.5 leading-snug">
             {hoveredShop ? (
-              hoveredShop.destroyed ? (
+              hoveredShop.id === 'shop_14' ? (
+                <span className="text-amber-200 font-semibold">
+                  Đặc biệt: Đứng tại đây được chọn 1 thùng từ bất kỳ cửa hàng nào còn hàng!
+                </span>
+              ) : hoveredShop.destroyed ? (
                 <span className="text-rose-300 font-semibold">Đã bị Sao Chổi phá hủy</span>
               ) : hoveredShop.crates === 0 ? (
                 <span className="text-slate-300 font-semibold">Shop đã hết hàng</span>
@@ -1227,9 +1574,35 @@ export function BoardCanvas({
         </div>
       )}
 
-      {/* Compact Non-blocking Directional Move Prompt Pill */}
-      {directionalChoices.length > 0 && game.settings.showMoveHints && !cardSession && (
-        <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 max-w-[92%] truncate px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-[#141831]/94 border-2 border-amber-300 text-amber-200 font-display font-extrabold text-[10.5px] sm:text-xs shadow-lg whitespace-nowrap">
+      {/* Thrown Dice Animation directly on the map */}
+      {boardDiceThrow && <ThrownDiceOverlay key={boardDiceThrow.id} diceThrow={boardDiceThrow} />}
+
+      {/* Direct-on-map selection prompt pill placed in bottom grassy border so no tiles are covered */}
+      {activeMapSelection && (
+        <div className="pointer-events-auto absolute bottom-1.5 sm:bottom-2 left-1/2 -translate-x-1/2 z-30 max-w-[94%] flex items-center gap-2 px-3 py-1 sm:py-1.5 rounded-2xl bg-[#141831]/76 backdrop-blur-xl border-2 border-sky-400/90 text-white shadow-2xl">
+          <div className="min-w-0 leading-tight">
+            <div className="font-display font-extrabold text-[11px] sm:text-xs text-amber-300 truncate">
+              {activeMapSelection.title}
+            </div>
+            <div className="text-[9.5px] sm:text-[10.5px] text-sky-100/90 truncate">
+              {activeMapSelection.subtitle}
+            </div>
+          </div>
+          {!isSelectionRequired && onCancelPendingSelection && (
+            <button
+              type="button"
+              onClick={onCancelPendingSelection}
+              className="shrink-0 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-[10px] font-bold text-white cursor-pointer whitespace-nowrap"
+            >
+              Bỏ qua
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Compact Non-blocking Directional Move Prompt Pill in bottom grassy border */}
+      {!activeMapSelection && directionalChoices.length > 0 && game.settings.showMoveHints && !cardSession && (
+        <div className="pointer-events-none absolute bottom-1.5 sm:bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[92%] truncate px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-[#141831]/72 backdrop-blur-md border-2 border-amber-300 text-amber-200 font-display font-extrabold text-[10.5px] sm:text-xs shadow-lg whitespace-nowrap">
           {game.movePath.length > 1
             ? `Ngã rẽ! Chọn hướng (${game.remainingSteps} bước)`
             : `Chọn hướng đi (${game.remainingSteps} bước)`}
@@ -1238,7 +1611,7 @@ export function BoardCanvas({
 
       {/* Pawn Inspector Popover */}
       {inspectedPlayer && !cardSession && (
-        <div className="absolute top-2 right-2 z-30 w-[196px] sm:w-[225px] rounded-2xl bg-[#151936]/96 border-2 border-amber-300 shadow-2xl p-2.5 sm:p-3 text-white animate-pop-in">
+        <div className="absolute top-2 right-2 z-30 w-[196px] sm:w-[225px] rounded-2xl bg-[#151936]/72 backdrop-blur-xl border-2 border-amber-300/90 shadow-2xl p-2.5 sm:p-3 text-white animate-pop-in">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#252b54] border border-white/15 flex items-center justify-center shrink-0 overflow-visible">
@@ -1296,8 +1669,14 @@ export function BoardCanvas({
         </div>
       )}
 
-      {/* Floating event popups */}
-      <div className="pointer-events-none absolute inset-x-0 top-9 sm:top-10 z-30 flex flex-col items-center gap-1 px-2 sm:px-3">
+      {/* Floating event popups anchored in bottom grassy border */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 z-30 flex flex-col items-center gap-1 px-2 sm:px-3 ${
+          activeMapSelection || (directionalChoices.length > 0 && game.settings.showMoveHints && !cardSession)
+            ? 'bottom-12 sm:bottom-14'
+            : 'bottom-1.5 sm:bottom-2'
+        }`}
+      >
         {notices.map((n) => (
           <div
             key={n.id}
