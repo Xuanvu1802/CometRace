@@ -28,7 +28,9 @@ import { RightSidebar } from './components/RightSidebar';
 import { RulesModal } from './components/RulesModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SetupScreen } from './components/SetupScreen';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { BOARD_NODE_MAP } from './data/boardMap';
+import { createTutorialGameState, TUTORIAL_STEPS } from './game/tutorial';
 import { decideBotAction } from './game/BotAI';
 import {
   canInitiateCardPlay,
@@ -46,6 +48,7 @@ import {
   endPlayerTurn,
   findShortestPath,
   flipNextCometCard,
+  getAllExactMoveOptions,
   getDirectionalMoveChoices,
   getPreviousMoveNodeId,
   getTurnDurationSeconds,
@@ -140,6 +143,11 @@ export default function App() {
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
 
+  const [isTutorialMode, setIsTutorialMode] = useState(false);
+  const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
+  const [tutorialFinished, setTutorialFinished] = useState(false);
+  const [tutorialCometTriggered, setTutorialCometTriggered] = useState(false);
+
   const [cardSession, setCardSession] = useState<CardPlaySession | null>(null);
   const [botStatusText, setBotStatusText] = useState<string | null>(null);
 
@@ -215,14 +223,14 @@ export default function App() {
     saveSettings(settings);
   }, [settings]);
 
-  // Auto-save active offline match only (online matches live in Firestore)
+  // Auto-save active offline match only (online & tutorial matches do not overwrite save)
   useEffect(() => {
-    if (game && !isOnlineMode) {
+    if (game && !isOnlineMode && !isTutorialMode) {
       const updated = { ...game, settings };
       saveGameState(updated);
       setSavedGame(updated);
     }
-  }, [game, settings, isOnlineMode]);
+  }, [game, settings, isOnlineMode, isTutorialMode]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -413,25 +421,25 @@ export default function App() {
     }
     lastSeenActionLogIdRef.current = latestId;
 
-    const interactionRegex =
-      /dùng "|hoán đổi|miễn nhiễm|huỷ bỏ|phản ngược|chặn đứng|lấy 1 lá|lấy mất|húc rơi|chỉ định hướng|tặng "|triệu hồi|cấm |kéo |bám |đưa |úp kỹ năng|bắt |cướp 1 thùng|khiến .* dừng|đẩy /i;
-    const playerNames = game.players.map((p) => p.name).filter((n) => n.trim().length > 0);
+    const cardOrSkillRegex =
+      /dùng "|dùng thẻ "|uống "|kích hoạt "|kích hoạt kỹ năng|hoán đổi|miễn nhiễm|huỷ bỏ|phản ngược|chặn đứng|lấy 1 lá|lấy mất|húc rơi|chỉ định hướng|tặng "|triệu hồi|cấm |kéo |bám |đưa |úp kỹ năng|bắt |cướp 1 thùng|khiến .* dừng|đẩy |LẬT TẨY!|ĐEO BÁM!|TRANH HÀNG!|TỚI GIỜ HỌC!|TẾT THIẾU NHI!|XÍ NGẦU HOÀN HẢO!|dùng kỹ năng|đeo Giày Trượt Patin|lướt sóng tới ngay/i;
+    const excludeRegex =
+      /rút thẻ "|ghé ô Thêm Trang Bị|đã bỏ thẻ "|Đẩy dây chuyền!|bước vào ô|bộ bài trang bị đã hết|vừa đi qua ô Khôi phục/i;
 
     const matched = freshLogs.find((log) => {
       if (log.tone === 'COMET' || log.tone === 'WIN') return false;
-      if (!interactionRegex.test(log.text)) return false;
-      // Bỏ qua thông báo đẩy khi di chuyển thông thường
-      if (/Đẩy dây chuyền!|bước vào ô/.test(log.text)) return false;
-      const mentionedPlayers = playerNames.filter((name) => log.text.includes(name));
-      return mentionedPlayers.length >= 2;
+      if (excludeRegex.test(log.text)) return false;
+      return cardOrSkillRegex.test(log.text);
     });
 
     if (!matched) return;
 
     const tone: TargetActionAlert['tone'] =
-      /miễn nhiễm|chặn|phản ngược|Uống Trà Không\?|Bài Kiểm Tra A\+/i.test(matched.text)
+      /miễn nhiễm|chặn|phản ngược|uống "|Uống Trà Không\?|Trà Lạc Quan|Sao Cũng Được|Ăn Miếng Trả Miếng|phòng thủ thành công|Bài Kiểm Tra A\+/i.test(
+        matched.text
+      )
         ? 'BLUE'
-        : matched.tone === 'STEAL' || /huỷ|cấm |mất toàn bộ|húc rơi|bắt /i.test(matched.text)
+        : matched.tone === 'STEAL' || /huỷ|cấm |mất toàn bộ|húc rơi|bắt |Tranh Hàng|Giăng Dây Thừng|Nhà Xí Vẫy Gọi/i.test(matched.text)
           ? 'RED'
           : matched.tone === 'SKILL'
             ? 'PURPLE'
@@ -446,7 +454,7 @@ export default function App() {
     if (targetActionAlertTimerRef.current) window.clearTimeout(targetActionAlertTimerRef.current);
     targetActionAlertTimerRef.current = window.setTimeout(() => {
       setTargetActionAlert((cur) => (cur?.id === alert.id ? null : cur));
-    }, 2800);
+    }, 3200);
   }, [game?.logs, game?.players]);
 
   const cancelWalkAnimation = useCallback(() => {
@@ -700,6 +708,8 @@ export default function App() {
   const handleMatchStarted = useCallback((room: MultiplayerRoom) => {
     onlineMatchVersionRef.current = 0;
     hasLoadedOnlineSnapshotRef.current = false;
+    setIsTutorialMode(false);
+    setTutorialFinished(false);
     setOnlineRoom(room);
     setShowPause(false);
     setShowLogs(false);
@@ -711,6 +721,8 @@ export default function App() {
   const handleStartNewMatch = (drafts: SetupPlayerDraft[]) => {
     soundFX.playClick();
     setOnlineRoom(null);
+    setIsTutorialMode(false);
+    setTutorialFinished(false);
     onlineMatchVersionRef.current = 0;
     hasLoadedOnlineSnapshotRef.current = false;
     lastProcessedCollectIdRef.current = null;
@@ -727,10 +739,96 @@ export default function App() {
     pushNotice('Bắt đầu cuộc đua! Hãy rút bài.', 'MINT');
   };
 
+  const handleStartTutorial = useCallback(() => {
+    soundFX.playClick();
+    setOnlineRoom(null);
+    onlineMatchVersionRef.current = 0;
+    hasLoadedOnlineSnapshotRef.current = false;
+    lastProcessedCollectIdRef.current = null;
+    lastProcessedSkillRestoreIdRef.current = null;
+    cancelWalkAnimation();
+    setSkillRestoredPlayerId(null);
+    setCardSession(null);
+    setBotStatusText(null);
+    setShowRules(false);
+    setShowPause(false);
+    setShowLogs(false);
+    setShowSettings(false);
+    setConfirmExit(false);
+    setConfirmRestart(false);
+    const tutState = createTutorialGameState(settings);
+    setIsTutorialMode(true);
+    setTutorialStepIndex(0);
+    setTutorialFinished(false);
+    setTutorialCometTriggered(false);
+    setGame(tutState);
+    setScreen('PLAYING');
+    pushNotice('Bắt đầu trận hướng dẫn nhanh!', 'GOLD');
+  }, [cancelWalkAnimation, settings, pushNotice]);
+
+  const handleExitTutorial = useCallback(
+    (targetScreen: ScreenMode = 'MENU') => {
+      soundFX.playClick();
+      cancelWalkAnimation();
+      setIsTutorialMode(false);
+      setTutorialFinished(false);
+      setTutorialStepIndex(0);
+      setTutorialCometTriggered(false);
+      setCardSession(null);
+      setBotStatusText(null);
+      setGame(null);
+      setShowPause(false);
+      setShowRules(false);
+      setScreen(targetScreen);
+    },
+    [cancelWalkAnimation]
+  );
+
+  const handleTestTutorialComet = useCallback(() => {
+    const latest = gameRef.current;
+    if (!latest || meteorTargetNodeId) return;
+    setTutorialCometTriggered(true);
+    launchCometStrike(latest, 'Sao Chổi thử nghiệm đang lao xuống!');
+  }, [meteorTargetNodeId, launchCometStrike]);
+
+  // Tự chuyển sang bước hướng dẫn kế tiếp sau khi người chơi thực hiện xong thao tác thực tế
+  useEffect(() => {
+    if (!isTutorialMode || screen !== 'PLAYING' || tutorialFinished || !game) return;
+    if (game.pendingSelection || game.pendingReaction || hoppingPlayerId || meteorTargetNodeId) return;
+    const p = game.players[0];
+    if (!p) return;
+    const stepKey = TUTORIAL_STEPS[tutorialStepIndex]?.key;
+    const shouldAdvance =
+      (stepKey === 'DRAW' && p.hasDrawnThisTurn) ||
+      (stepKey === 'PLAY_CARD' && p.stats.cardsPlayed > 0) ||
+      (stepKey === 'USE_SKILL' && p.skillUsed) ||
+      (stepKey === 'ROLL_MOVE' && p.hasRolledThisTurn && game.phase === 'ACTION');
+    if (!shouldAdvance) return;
+    const timer = window.setTimeout(() => {
+      setTutorialStepIndex((idx) =>
+        idx === tutorialStepIndex && idx < TUTORIAL_STEPS.length - 1 ? idx + 1 : idx
+      );
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    isTutorialMode,
+    screen,
+    tutorialFinished,
+    tutorialStepIndex,
+    game?.players,
+    game?.phase,
+    game?.pendingSelection,
+    game?.pendingReaction,
+    hoppingPlayerId,
+    meteorTargetNodeId,
+  ]);
+
   const handleContinueSaved = () => {
     if (!savedGame) return;
     soundFX.playClick();
     setOnlineRoom(null);
+    setIsTutorialMode(false);
+    setTutorialFinished(false);
     onlineMatchVersionRef.current = 0;
     hasLoadedOnlineSnapshotRef.current = false;
     lastProcessedCollectIdRef.current = savedGame.lastAutoCollect?.id ?? null;
@@ -938,8 +1036,11 @@ export default function App() {
       : currentP;
     const fromNodeId = mover.nodeId;
     const prevMoveNodeId = getPreviousMoveNodeId(game);
-    const dirChoices = getDirectionalMoveChoices(fromNodeId, game.remainingSteps, prevMoveNodeId);
-    const chosenDir = matchDirectionalChoice(dirChoices, nodeId);
+    const exactOption = getAllExactMoveOptions(fromNodeId, game.remainingSteps, prevMoveNodeId).find(
+      (opt) => opt.destinationNodeId === nodeId
+    );
+    const dirChoices = exactOption ? [] : getDirectionalMoveChoices(fromNodeId, game.remainingSteps, prevMoveNodeId);
+    const chosenDir = exactOption ? null : matchDirectionalChoice(dirChoices, nodeId);
     const prevMovePathLen = game.movePath.length;
     const prevPushCount = mover.stats.pushesPerformed;
     const prevStolenCount = mover.stats.cratesStolen;
@@ -948,10 +1049,11 @@ export default function App() {
 
     const afterMover = next.players.find((p) => p.id === mover.id) ?? next.players[next.currentPlayerIndex];
     const movedStartIdx = prevMovePathLen - 1;
-    const path =
-      movedStartIdx >= 0 &&
-      next.movePath.length > prevMovePathLen &&
-      next.movePath[movedStartIdx] === fromNodeId
+    const path = exactOption
+      ? exactOption.path
+      : movedStartIdx >= 0 &&
+          next.movePath.length > prevMovePathLen &&
+          next.movePath[movedStartIdx] === fromNodeId
         ? next.movePath.slice(movedStartIdx)
         : chosenDir
           ? chosenDir.path
@@ -1305,7 +1407,7 @@ export default function App() {
   // ==================== ĐỒNG HỒ ĐẾM NGƯỢC MỖI LƯỢT (15/30/60s) ====================
   useEffect(() => {
     const turnSecs = getTurnDurationSeconds(game);
-    if (screen !== 'PLAYING' || !game) {
+    if (screen !== 'PLAYING' || !game || isTutorialMode) {
       setTurnSecondsLeft(settings.turnDurationSeconds ?? 60);
       return;
     }
@@ -1414,6 +1516,7 @@ export default function App() {
     if (
       screen !== 'PLAYING' ||
       !game ||
+      isTutorialMode ||
       (isOnlineMode && !isRoomHost) ||
       game.phase === 'GAME_OVER' ||
       game.isDiceRolling ||
@@ -1639,6 +1742,10 @@ export default function App() {
     setCardSession(null);
     setBotStatusText(null);
     setGame(null);
+    if (isTutorialMode) {
+      handleStartTutorial();
+      return;
+    }
     if (isOnlineMode && onlineRoom) {
       void leaveRoom(onlineRoom.code, guestUser.uid, isRoomHost);
       setOnlineRoom(null);
@@ -1657,6 +1764,10 @@ export default function App() {
     setShowPause(false);
     setCardSession(null);
     setBotStatusText(null);
+    if (isTutorialMode) {
+      handleExitTutorial('MENU');
+      return;
+    }
     if (isOnlineMode && onlineRoom) {
       void leaveRoom(onlineRoom.code, guestUser.uid, isRoomHost);
       setOnlineRoom(null);
@@ -1688,7 +1799,12 @@ export default function App() {
           onOpenSettings={() => setShowSettings(true)}
         />
         {showLibrary && <LibraryModal onClose={() => setShowLibrary(false)} />}
-        {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+        {showRules && (
+          <RulesModal
+            onClose={() => setShowRules(false)}
+            onStartTutorial={handleStartTutorial}
+          />
+        )}
         {showSettings && (
           <SettingsModal
             settings={settings}
@@ -2275,7 +2391,47 @@ export default function App() {
           }}
         />
       )}
-      {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+      {isTutorialMode && screen === 'PLAYING' && (() => {
+        const tutPlayer = game?.players[0];
+        const stepKey = TUTORIAL_STEPS[tutorialStepIndex]?.key;
+        const stepCompleted =
+          stepKey === 'DRAW'
+            ? Boolean(tutPlayer?.hasDrawnThisTurn)
+            : stepKey === 'PLAY_CARD'
+              ? Boolean((tutPlayer?.stats.cardsPlayed ?? 0) > 0)
+              : stepKey === 'USE_SKILL'
+                ? Boolean(tutPlayer?.skillUsed)
+                : stepKey === 'ROLL_MOVE'
+                  ? Boolean(tutPlayer?.hasRolledThisTurn && game?.phase === 'ACTION')
+                  : stepKey === 'COMET_END'
+                    ? Boolean(tutorialCometTriggered || game?.phase === 'COMET_PHASE' || game?.currentPlayerIndex !== 0)
+                    : true;
+        return (
+          <TutorialOverlay
+            stepIndex={tutorialStepIndex}
+            stepCompleted={stepCompleted}
+            finished={tutorialFinished}
+            onPrev={() => setTutorialStepIndex((idx) => Math.max(0, idx - 1))}
+            onNext={() => {
+              if (tutorialStepIndex >= TUTORIAL_STEPS.length - 1) {
+                setTutorialFinished(true);
+              } else {
+                setTutorialStepIndex((idx) => idx + 1);
+              }
+            }}
+            onTestComet={handleTestTutorialComet}
+            onStartRealGame={() => handleExitTutorial('SETUP')}
+            onRestartTutorial={handleStartTutorial}
+            onExit={() => handleExitTutorial('MENU')}
+          />
+        );
+      })()}
+      {showRules && (
+        <RulesModal
+          onClose={() => setShowRules(false)}
+          onStartTutorial={handleStartTutorial}
+        />
+      )}
       {showSettings && (
         <SettingsModal
           settings={settings}

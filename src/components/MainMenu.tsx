@@ -88,7 +88,7 @@ export function MainMenu({
           </h1>
 
           <p className="mt-4 max-w-xl text-base md:text-lg text-indigo-100/95 leading-relaxed">
-            Thu thập thật nhiều thùng đồ tiếp tế từ 20 Shop trên hành tinh cầu vồng
+            Thu thập thật nhiều thùng đồ tiếp tế từ 19 Shop trên hành tinh cầu vồng
             trước khi thiên thạch Sao Chổi phá hủy tất cả!
           </p>
 
@@ -150,7 +150,7 @@ export function MainMenu({
               <Sparkles className="w-4 h-4 text-emerald-300" />
               <span>
                 Ván đang lưu: Vòng {savedGame.round} · {savedGame.players.length} người chơi · Còn{' '}
-                {savedGame.shops.filter((s) => !s.destroyed).length}/20 Shop hoạt động
+                {savedGame.shops.filter((s) => !s.destroyed).length}/{savedGame.shops.length} Shop hoạt động
               </span>
             </div>
           )}
@@ -158,7 +158,7 @@ export function MainMenu({
 
         {/* Quiet bottom summary */}
         <footer className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-white/10 text-xs text-indigo-200/80">
-          <span>12 Cung Hoàng Đạo · 20 Shop · 32 Thùng Đồ · 48 Thẻ Trang Bị · 20 Lá Sao Chổi</span>
+          <span>12 Cung Hoàng Đạo · 19 Shop · 32 Thùng Đồ · 48 Thẻ Trang Bị · 19 Lá Sao Chổi</span>
           <span>Phiên bản thiết kế bàn cờ hành tinh cầu vồng</span>
         </footer>
       </div>

@@ -399,6 +399,70 @@ export function getDirectionalMoveChoices(
   });
 }
 
+export interface ExactMoveOption {
+  /** Ô đích cuối cùng sau khi đi hết số bước. */
+  destinationNodeId: string;
+  /** Toàn bộ đường đi hợp lệ từ ô hiện tại đến ô đích. */
+  path: string[];
+  /** Số bước tiêu tốn. */
+  steps: number;
+  /** true nếu đây là ngõ cụt buộc dừng sớm. */
+  isDeadEnd: boolean;
+}
+
+/**
+ * Tính TẤT CẢ ô đích và đường đi hợp lệ khi đi đúng `steps` bước không quay đầu/lặp ô.
+ * Nếu gặp ngõ cụt trước khi hết bước, vẫn trả về điểm dừng ngõ cụt đó.
+ */
+export function getAllExactMoveOptions(
+  fromNodeId: string,
+  steps: number,
+  prevNodeId: string | null = null
+): ExactMoveOption[] {
+  if (steps <= 0) return [];
+  const resultsByDest = new Map<string, ExactMoveOption>();
+
+  const dfs = (curId: string, prevId: string | null, remaining: number, path: string[], visited: Set<string>) => {
+    if (remaining === 0) {
+      if (!resultsByDest.has(curId)) {
+        resultsByDest.set(curId, {
+          destinationNodeId: curId,
+          path: [...path],
+          steps: path.length - 1,
+          isDeadEnd: false,
+        });
+      }
+      return;
+    }
+
+    const neighbors = ADJACENCY_MAP[curId] || [];
+    const nextCandidates = neighbors.filter((nb) => nb !== prevId && !visited.has(nb));
+    if (nextCandidates.length === 0) {
+      // Ngõ cụt: buộc dừng sớm tại ô hiện tại (nếu đã bước ít nhất 1 bước)
+      if (path.length > 1 && !resultsByDest.has(curId)) {
+        resultsByDest.set(curId, {
+          destinationNodeId: curId,
+          path: [...path],
+          steps: path.length - 1,
+          isDeadEnd: true,
+        });
+      }
+      return;
+    }
+
+    for (const nb of nextCandidates) {
+      visited.add(nb);
+      path.push(nb);
+      dfs(nb, curId, remaining - 1, path, visited);
+      path.pop();
+      visited.delete(nb);
+    }
+  };
+
+  dfs(fromNodeId, prevNodeId, steps, [fromNodeId], new Set([fromNodeId]));
+  return Array.from(resultsByDest.values());
+}
+
 /**
  * Khớp một nodeId người chơi click (mũi tên, ô kề, hoặc bất kỳ ô nào trên đoạn thẳng của hướng đó)
  * về đúng lựa chọn hướng đi tương ứng.
@@ -1245,9 +1309,35 @@ export function movePlayerToNode(prevState: GameState, targetNodeId: string): Ga
     ? state.players.find((p) => p.id === state.controlledMoverPlayerId) ?? current
     : current;
   const prevNodeId = getPreviousMoveNodeId(state);
-  const choices = getDirectionalMoveChoices(mover.nodeId, state.remainingSteps, prevNodeId);
-  const choice = matchDirectionalChoice(choices, targetNodeId);
-  if (!choice) return state;
+  const exactOptions = getAllExactMoveOptions(mover.nodeId, state.remainingSteps, prevNodeId);
+  const exactMatch = exactOptions.find((opt) => opt.destinationNodeId === targetNodeId) ?? null;
+
+  let chosenPath: string[];
+  let chosenDest: string;
+  let chosenSteps: number;
+  let chosenStopReason: DirectionalMoveChoice['stopReason'];
+
+  if (exactMatch) {
+    chosenPath = exactMatch.path;
+    chosenDest = exactMatch.destinationNodeId;
+    chosenSteps = exactMatch.steps;
+    chosenStopReason = exactMatch.isDeadEnd ? 'DEAD_END' : 'OUT_OF_STEPS';
+  } else {
+    const choices = getDirectionalMoveChoices(mover.nodeId, state.remainingSteps, prevNodeId);
+    const choice = matchDirectionalChoice(choices, targetNodeId);
+    if (!choice) return state;
+    chosenPath = choice.path;
+    chosenDest = choice.destinationNodeId;
+    chosenSteps = choice.steps;
+    chosenStopReason = choice.stopReason;
+  }
+
+  const choice = {
+    path: chosenPath,
+    destinationNodeId: chosenDest,
+    steps: chosenSteps,
+    stopReason: chosenStopReason,
+  };
 
   const impactPrevNodeId = choice.path.length >= 2 ? choice.path[choice.path.length - 2] : mover.nodeId;
   const targetNode = BOARD_NODE_MAP[choice.destinationNodeId];
@@ -1571,7 +1661,7 @@ export function resolvePendingSelection(
     state.pendingSelection = null;
     state.lastAutoCollect = null;
     state.logs = [
-      makeLog(state.round, `${player.name} đi xe buýt tới ${BOARD_NODE_MAP[value].label}!`, 'ACTION'),
+      makeLog(state.round, `${player.name} dùng "Vé Xe Bus" đi tới ${BOARD_NODE_MAP[value].label}!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     executeChainPush(state, player, value, prevNode);
@@ -1616,14 +1706,14 @@ export function resolvePendingSelection(
       state.diceValue = chosen;
       state.remainingSteps = chosen;
       state.logs = [
-        makeLog(state.round, `XÍ NGẦU HOÀN HẢO! ${player.name} đổi xí ngầu thành ${chosen} bước!`, 'SKILL'),
+        makeLog(state.round, `${player.name} dùng "${sel.sourceSkill ? 'Xí Ngầu Hoàn Hảo (Kỹ năng)' : 'Xí Ngầu Hoàn Hảo'}" — đổi xí ngầu thành ${chosen} bước!`, sel.sourceSkill ? 'SKILL' : 'ACTION'),
         ...state.logs,
       ].slice(0, 60);
       return state;
     }
     player.forcedDiceNext = chosen;
     state.logs = [
-      makeLog(state.round, `XÍ NGẦU HOÀN HẢO! Lần đổ xí ngầu kế tiếp của ${player.name} sẽ ra số ${chosen}.`, 'SKILL'),
+      makeLog(state.round, `${player.name} dùng "${sel.sourceSkill ? 'Xí Ngầu Hoàn Hảo (Kỹ năng)' : 'Xí Ngầu Hoàn Hảo'}" — lần đổ kế tiếp sẽ ra số ${chosen}.`, sel.sourceSkill ? 'SKILL' : 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     return state;
@@ -1966,7 +2056,7 @@ export function resolvePendingSelection(
       state.logs = [
         makeLog(
           state.round,
-          `${sel.sourceSkill ? 'NGOẠI GIAO KHÉO LÉO!' : 'SIÊU ĐẠO CHÍCH!'} ${player.name} lấy 1 lá trang bị từ tay ${target.name}!`,
+          `${player.name} dùng "${sel.sourceSkill ? 'Ngoại Giao Khéo Léo' : 'Siêu Đạo Chích'}" lấy 1 lá trang bị từ tay ${target.name}!`,
           sel.sourceSkill ? 'SKILL' : 'ACTION'
         ),
         ...state.logs,
@@ -2042,7 +2132,7 @@ export function resolvePendingSelection(
     player.nodeId = dest;
     state.lastAutoCollect = null;
     state.logs = [
-      makeLog(state.round, `ĐEO BÁM! ${player.name} bám tới ${BOARD_NODE_MAP[dest].label} ngay sát ${target.name}!`, 'ACTION'),
+      makeLog(state.round, `${player.name} dùng "Đeo Bám" bám tới ${BOARD_NODE_MAP[dest].label} ngay sát ${target.name}!`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
     executeChainPush(state, player, dest, prevNode);
@@ -2103,7 +2193,7 @@ export function resolvePendingSelection(
       player.crates += 1;
       player.stats.cratesStolen += 1;
       state.logs = [
-        makeLog(state.round, `TRANH HÀNG! ${player.name} lấy mất 1 thùng hàng từ ${target.name}!`, 'STEAL'),
+        makeLog(state.round, `${player.name} dùng "Tranh Hàng" lấy mất 1 thùng hàng từ ${target.name}!`, 'STEAL'),
         ...state.logs,
       ].slice(0, 60);
     }
@@ -2208,7 +2298,7 @@ export function resolvePendingSelection(
     state.logs = [
       makeLog(
         state.round,
-        `${sel.sourceSkill ? 'TẠO ĐỘ KHÓ!' : 'ĐƯỜNG CẤM!'} ${player.name} sẽ chỉ định hướng di chuyển kế tiếp của ${target.name}!`,
+        `${player.name} dùng "${sel.sourceSkill ? 'Tạo Độ Khó' : 'Đường Cấm'}" — sẽ chỉ định hướng di chuyển kế tiếp của ${target.name}!`,
         sel.sourceSkill ? 'SKILL' : 'ACTION'
       ),
       ...state.logs,
@@ -2297,7 +2387,15 @@ export function resolvePendingSelection(
       amount,
     };
     state.logs = [
-      makeLog(state.round, `${player.name} nhận ${amount} thùng đồ từ ${shop.name}!`, 'ACTION'),
+      makeLog(
+        state.round,
+        sel.sourceSkill
+          ? `${player.name} dùng kỹ năng nhận ${amount} thùng đồ từ ${shop.name}!`
+          : sel.title === 'Mua Hàng Online'
+            ? `${player.name} dùng "Mua Hàng Online" nhận ${amount} thùng đồ từ ${shop.name}!`
+            : `${player.name} nhận ${amount} thùng đồ từ ${shop.name}!`,
+        sel.sourceSkill ? 'SKILL' : 'ACTION'
+      ),
       ...state.logs,
     ].slice(0, 60);
     return checkGameEndCondition(state);
@@ -2334,7 +2432,13 @@ export function resolvePendingSelection(
     state.pendingSelection = null;
     state.lastAutoCollect = null;
     state.logs = [
-      makeLog(state.round, `${player.name} lướt sóng tới ngay ${shop.name}!`, 'SKILL'),
+      makeLog(
+        state.round,
+        sel.title === 'Vé Máy Bay'
+          ? `${player.name} dùng "Vé Máy Bay" bay thẳng tới ${shop.name}!`
+          : `${player.name} lướt sóng tới ngay ${shop.name}!`,
+        sel.title === 'Vé Máy Bay' ? 'ACTION' : 'SKILL'
+      ),
       ...state.logs,
     ].slice(0, 60);
     autoCollectAtShop(state, player);
@@ -2433,7 +2537,7 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
         const topCard = state.equipmentDeck[0];
         state.revealedTopCard = topCard;
         state.logs = [
-          makeLog(state.round, `LẬT TẨY! Lá bài trên cùng chồng rút là "${topCard.name}"!`, 'ACTION'),
+          makeLog(state.round, `${player.name} dùng "${card.name}" — lá trên cùng chồng rút là "${topCard.name}"!`, 'ACTION'),
           ...state.logs,
         ].slice(0, 60);
       }
@@ -2562,7 +2666,7 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
         p.nodeId = 'school-0';
       }
       state.logs = [
-        makeLog(state.round, `TỚI GIỜ HỌC! Tất cả người chơi (kể cả ${player.name}) đều bị đưa vào Trường Học ôn bài!`, 'ACTION'),
+        makeLog(state.round, `${player.name} dùng "${card.name}" — tất cả người chơi đều bị đưa vào Trường Học ôn bài!`, 'ACTION'),
         ...state.logs,
       ].slice(0, 60);
       break;
@@ -2685,7 +2789,7 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
         }
       }
       state.logs = [
-        makeLog(state.round, `TẾT THIẾU NHI! Mỗi người chơi nhận thêm 1 lá bài trang bị (tổng ${count} lá).`, 'ACTION'),
+        makeLog(state.round, `${player.name} dùng "${card.name}" — mỗi người chơi nhận thêm 1 lá trang bị (tổng ${count} lá).`, 'ACTION'),
         ...state.logs,
       ].slice(0, 60);
       break;
@@ -2752,7 +2856,7 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
           player.bonusDiceNext += 2;
         }
         state.logs = [
-          makeLog(state.round, `${player.name} đeo Giày Trượt Patin (+2 ô di chuyển trong lượt)!`, 'ACTION'),
+          makeLog(state.round, `${player.name} dùng "${card.name}" (+2 ô di chuyển trong lượt)!`, 'ACTION'),
           ...state.logs,
         ].slice(0, 60);
       }

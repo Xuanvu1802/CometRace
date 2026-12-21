@@ -15,10 +15,9 @@ import { ZODIAC_MAP } from '../data/zodiacs';
 import { BOT_DIFFICULTY_META } from '../game/BotAI';
 import { getSessionHighlightNodeIds } from '../game/cardTargeting';
 import {
-  DirectionalMoveChoice,
-  getDirectionalMoveChoices,
+  ExactMoveOption,
+  getAllExactMoveOptions,
   getPreviousMoveNodeId,
-  matchDirectionalChoice,
   ValidCardDropTargets,
 } from '../game/engine';
 import {
@@ -500,7 +499,7 @@ export function BoardCanvas({
     ? game.players.find((p) => p.id === game.controlledMoverPlayerId) ?? currentPlayer
     : currentPlayer;
 
-  const directionalChoices = useMemo(() => {
+  const exactMoveOptions = useMemo(() => {
     if (
       game.phase !== 'MOVE' ||
       game.remainingSteps <= 0 ||
@@ -509,9 +508,9 @@ export function BoardCanvas({
       game.pendingReaction ||
       cardSession
     ) {
-      return [] as DirectionalMoveChoice[];
+      return [] as ExactMoveOption[];
     }
-    return getDirectionalMoveChoices(
+    return getAllExactMoveOptions(
       moverPlayer.nodeId,
       game.remainingSteps,
       getPreviousMoveNodeId(game)
@@ -527,39 +526,51 @@ export function BoardCanvas({
     cardSession,
   ]);
 
-  const hoveredChoice = useMemo(() => {
-    if (!hoveredNodeId || directionalChoices.length === 0) return null;
-    return matchDirectionalChoice(directionalChoices, hoveredNodeId);
-  }, [hoveredNodeId, directionalChoices]);
+  const hoveredOption = useMemo(() => {
+    if (!hoveredNodeId || exactMoveOptions.length === 0) return null;
+    return exactMoveOptions.find((opt) => opt.destinationNodeId === hoveredNodeId) ?? null;
+  }, [hoveredNodeId, exactMoveOptions]);
 
   const reachableMap = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const c of directionalChoices) {
-      map[c.directionNodeId] = c.steps;
-      map[c.destinationNodeId] = c.steps;
+    for (const opt of exactMoveOptions) {
+      map[opt.destinationNodeId] = opt.steps;
     }
     return map;
-  }, [directionalChoices]);
+  }, [exactMoveOptions]);
 
   const destinationChoiceMap = useMemo(() => {
-    const map: Record<string, DirectionalMoveChoice> = {};
-    for (const c of directionalChoices) {
-      map[c.destinationNodeId] = c;
+    const map: Record<string, ExactMoveOption> = {};
+    for (const opt of exactMoveOptions) {
+      map[opt.destinationNodeId] = opt;
     }
     return map;
-  }, [directionalChoices]);
+  }, [exactMoveOptions]);
+
+  const allAvailableEdges = useMemo(() => {
+    const edgeKeys = new Set<string>();
+    for (const opt of exactMoveOptions) {
+      const path = opt.path;
+      for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i];
+        const b = path[i + 1];
+        edgeKeys.add(a < b ? `${a}|${b}` : `${b}|${a}`);
+      }
+    }
+    return edgeKeys;
+  }, [exactMoveOptions]);
 
   const previewPath = useMemo(() => {
     const edgeKeys = new Set<string>();
-    if (!hoveredChoice) return edgeKeys;
-    const path = hoveredChoice.path;
+    if (!hoveredOption) return edgeKeys;
+    const path = hoveredOption.path;
     for (let i = 0; i < path.length - 1; i++) {
       const a = path[i];
       const b = path[i + 1];
       edgeKeys.add(a < b ? `${a}|${b}` : `${b}|${a}`);
     }
     return edgeKeys;
-  }, [hoveredChoice]);
+  }, [hoveredOption]);
 
   const sessionNodeIds = useMemo(
     () => getSessionHighlightNodeIds(game, cardSession ?? null),
@@ -719,6 +730,48 @@ export function BoardCanvas({
           {/* Top rim cap tucked neatly against bottom white border of t-5 */}
           <path d="M 683 60 Q 698 63.5 713 60" fill="none" stroke="#111827" strokeWidth={1.8} opacity={0.65} />
         </g>
+
+        {/* All reachable route edges highlighted at once so player can see every valid path */}
+        {allAvailableEdges.size > 0 && game.settings.showMoveHints && (
+          <g pointerEvents="none">
+            {BOARD_EDGES.map((edge) => {
+              const key = edge.from < edge.to ? `${edge.from}|${edge.to}` : `${edge.to}|${edge.from}`;
+              if (!allAvailableEdges.has(key) || previewPath.has(key)) return null;
+              const a = BOARD_NODE_MAP[edge.from];
+              const b = BOARD_NODE_MAP[edge.to];
+              if (!a || !b) return null;
+              const x1 = key === 'c-1|t-5' ? 698 : a.x;
+              const y1 = key === 'c-1|t-5' ? 41 : a.y;
+              const x2 = key === 'c-1|t-5' ? 698 : b.x;
+              const y2 = key === 'c-1|t-5' ? 79 : b.y;
+              return (
+                <g key={`avail-${key}`}>
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke="#38bdf8"
+                    strokeWidth={17}
+                    strokeLinecap="round"
+                    opacity={0.42}
+                  />
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke="#e0f2fe"
+                    strokeWidth={4.5}
+                    strokeDasharray="10 8"
+                    strokeLinecap="round"
+                    opacity={0.92}
+                  />
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {/* Dynamic hover route preview path highlight */}
         {previewPath.size > 0 && (
@@ -1183,17 +1236,18 @@ export function BoardCanvas({
 
                 {isReachable && game.settings.showMoveHints && destinationChoiceMap[node.id] && (() => {
                   const destChoice = destinationChoiceMap[node.id];
-                  const isFork = destChoice.stopReason === 'JUNCTION' && game.remainingSteps > destChoice.steps;
+                  const isDeadEnd = destChoice.isDeadEnd;
                   return (
                     <g
                       transform={isSchoolCampus ? 'translate(52, -44)' : `translate(${rx - 2}, ${-ry + 2})`}
                       pointerEvents="none"
                     >
                       <circle
-                        r={14}
-                        fill={isFork ? '#78350f' : '#111827'}
-                        stroke={isFork ? '#fbbf24' : '#4ade80'}
-                        strokeWidth={2.8}
+                        r={15}
+                        fill={isDeadEnd ? '#78350f' : '#064e3b'}
+                        stroke={isDeadEnd ? '#fbbf24' : '#4ade80'}
+                        strokeWidth={3}
+                        className="animate-target-pulse"
                       />
                       <text
                         y={0.8}
@@ -1201,7 +1255,7 @@ export function BoardCanvas({
                         dominantBaseline="central"
                         fontSize={12.5}
                         fontWeight={900}
-                        fill={isFork ? '#fef08a' : '#86efac'}
+                        fill={isDeadEnd ? '#fef08a' : '#86efac'}
                       >
                         {destChoice.steps}
                       </text>
@@ -1212,55 +1266,6 @@ export function BoardCanvas({
             );
           })}
         </g>
-
-        {/* Interactive Directional Arrow Buttons from Current Pawn Position */}
-        {directionalChoices.length > 0 && game.settings.showMoveHints && (
-          <g>
-            {directionalChoices.map((choice) => {
-              const fromNode = BOARD_NODE_MAP[moverPlayer.nodeId];
-              const dirNode = BOARD_NODE_MAP[choice.directionNodeId];
-              if (!fromNode || !dirNode) return null;
-              const dx = dirNode.x - fromNode.x;
-              const dy = dirNode.y - fromNode.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-              const distFromOrigin = Math.min(Math.max(len * 0.46, 56), 92);
-              const ax = fromNode.x + (dx / len) * distFromOrigin;
-              const ay = fromNode.y + (dy / len) * distFromOrigin;
-              const isDirHovered = hoveredChoice?.directionNodeId === choice.directionNodeId;
-              return (
-                <g
-                  key={`dir-arrow-${choice.directionNodeId}`}
-                  transform={`translate(${ax}, ${ay}) rotate(${angle})`}
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredNodeId(choice.directionNodeId)}
-                  onMouseLeave={() =>
-                    setHoveredNodeId((prev) => (prev === choice.directionNodeId ? null : prev))
-                  }
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNodeClick(choice.directionNodeId);
-                  }}
-                >
-                  <circle
-                    r={isDirHovered ? 24 : 20}
-                    fill={isDirHovered ? '#4ade80' : '#facc15'}
-                    stroke="#0f172a"
-                    strokeWidth={3.6}
-                    className={isDirHovered ? '' : 'animate-target-pulse'}
-                  />
-                  <polygon
-                    points="-7,-9 11,0 -7,9 -2.5,0"
-                    fill="#0f172a"
-                    stroke="#0f172a"
-                    strokeWidth={1}
-                    strokeLinejoin="round"
-                  />
-                </g>
-              );
-            })}
-          </g>
-        )}
 
         {/* Player 3D-Styled Character Pawns */}
         <g>
@@ -1563,12 +1568,11 @@ export function BoardCanvas({
               hoveredNode.description
             )}
           </div>
-          {hoveredChoice && (
+          {hoveredOption && (
             <div className="text-[9.5px] sm:text-[10px] text-emerald-300 font-bold mt-1 tabular-nums">
-              {hoveredChoice.stopReason === 'JUNCTION' &&
-              game.remainingSteps > hoveredChoice.steps
-                ? `Đi hướng này: ${hoveredChoice.steps} bước → ngã rẽ ${BOARD_NODE_MAP[hoveredChoice.destinationNodeId]?.label ?? ''} (còn ${game.remainingSteps - hoveredChoice.steps} bước)`
-                : `Đi hướng này: ${hoveredChoice.steps} bước → dừng tại ${BOARD_NODE_MAP[hoveredChoice.destinationNodeId]?.label ?? ''}`}
+              {hoveredOption.isDeadEnd
+                ? `Ngõ cụt: ${hoveredOption.steps} bước → dừng tại ${BOARD_NODE_MAP[hoveredOption.destinationNodeId]?.label ?? ''}`
+                : `Đường đi: ${hoveredOption.steps} bước → ${BOARD_NODE_MAP[hoveredOption.destinationNodeId]?.label ?? ''}`}
             </div>
           )}
         </div>
@@ -1600,12 +1604,10 @@ export function BoardCanvas({
         </div>
       )}
 
-      {/* Compact Non-blocking Directional Move Prompt Pill in bottom grassy border */}
-      {!activeMapSelection && directionalChoices.length > 0 && game.settings.showMoveHints && !cardSession && (
+      {/* Compact Non-blocking Move Prompt Pill in bottom grassy border */}
+      {!activeMapSelection && exactMoveOptions.length > 0 && game.settings.showMoveHints && !cardSession && (
         <div className="pointer-events-none absolute bottom-1.5 sm:bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[92%] truncate px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-[#141831]/72 backdrop-blur-md border-2 border-amber-300 text-amber-200 font-display font-extrabold text-[10.5px] sm:text-xs shadow-lg whitespace-nowrap">
-          {game.movePath.length > 1
-            ? `Ngã rẽ! Chọn hướng (${game.remainingSteps} bước)`
-            : `Chọn hướng đi (${game.remainingSteps} bước)`}
+          Chọn ô đích ({exactMoveOptions.length} lựa chọn · {game.remainingSteps} bước)
         </div>
       )}
 
@@ -1672,7 +1674,7 @@ export function BoardCanvas({
       {/* Floating event popups anchored in bottom grassy border */}
       <div
         className={`pointer-events-none absolute inset-x-0 z-30 flex flex-col items-center gap-1 px-2 sm:px-3 ${
-          activeMapSelection || (directionalChoices.length > 0 && game.settings.showMoveHints && !cardSession)
+          activeMapSelection || (exactMoveOptions.length > 0 && game.settings.showMoveHints && !cardSession)
             ? 'bottom-12 sm:bottom-14'
             : 'bottom-1.5 sm:bottom-2'
         }`}

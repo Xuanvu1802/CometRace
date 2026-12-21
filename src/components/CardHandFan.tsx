@@ -9,7 +9,7 @@ import {
   StepForward,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CARD_CATEGORY_META } from '../data/equipmentCards';
 import { ZODIAC_MAP } from '../data/zodiacs';
@@ -69,7 +69,30 @@ export function CardHandFan({
         cardSession.status === 'RESOLVING')
   );
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [touchPreviewId, setTouchPreviewId] = useState<string | null>(null);
   const [mobileCardsOpen, setMobileCardsOpen] = useState(true);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef<boolean>(false);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const activePreviewId = touchPreviewId ?? hoveredId;
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearLongPressTimer();
+  }, []);
+
+  useEffect(() => {
+    if (isSelectingCard || !player.hand.some((c) => c.id === touchPreviewId)) {
+      setTouchPreviewId(null);
+    }
+  }, [isSelectingCard, player.hand, touchPreviewId]);
 
   const isBlocked = Boolean(
     !isMyTurn ||
@@ -94,6 +117,14 @@ export function CardHandFan({
     !isBlocked;
 
   const handleCardClick = (card: EquipmentCardDef) => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    if (touchPreviewId) {
+      setTouchPreviewId(null);
+      return;
+    }
     if (!isMyTurn || isSelectingCard) return;
     const targets = getValidDropTargets(game, card);
     if (!targets.playable) return;
@@ -102,6 +133,37 @@ export function CardHandFan({
     } else {
       onCardPlayWithTarget(card);
     }
+  };
+
+  const handleCardTouchStart = (cardId: string, e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+    longPressTriggeredRef.current = false;
+    clearLongPressTimer();
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressTriggeredRef.current = true;
+      setTouchPreviewId(cardId);
+      setHoveredId(null);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(18);
+      }
+    }, 380);
+  };
+
+  const handleCardTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartPosRef.current;
+    const touch = e.touches[0];
+    if (!start || !touch) return;
+    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) {
+      clearLongPressTimer();
+    }
+  };
+
+  const handleCardTouchEnd = () => {
+    clearLongPressTimer();
+    touchStartPosRef.current = null;
   };
 
   const count = player.hand.length;
@@ -347,9 +409,25 @@ export function CardHandFan({
                     return (
                       <div
                         key={card.id}
+                        onMouseEnter={() => {
+                          if (!touchPreviewId) setHoveredId(card.id);
+                        }}
+                        onMouseLeave={() => setHoveredId((prev) => (prev === card.id ? null : prev))}
+                        onTouchStart={(e) => handleCardTouchStart(card.id, e)}
+                        onTouchMove={handleCardTouchMove}
+                        onTouchEnd={handleCardTouchEnd}
+                        onTouchCancel={handleCardTouchEnd}
+                        onContextMenu={(e) => {
+                          if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'touch') {
+                            e.preventDefault();
+                          } else if ('ontouchstart' in window) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onClick={() => handleCardClick(card)}
                         style={{
                           marginLeft: `${overlapMargin}px`,
-                          zIndex: isHovered ? 60 : isActiveSessionCard ? 55 : 10 + idx,
+                          zIndex: isHovered || touchPreviewId === card.id ? 60 : isActiveSessionCard ? 55 : 10 + idx,
                           transform: `translateY(${arcY}px) rotate(${angle}deg) scale(${scale})`,
                           transition:
                             'transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, opacity 150ms ease',
@@ -361,10 +439,9 @@ export function CardHandFan({
                                 ? 1
                                 : 0.62,
                           transformOrigin: 'bottom center',
+                          WebkitTouchCallout: 'none',
+                          touchAction: 'pan-x',
                         }}
-                        onMouseEnter={() => setHoveredId(card.id)}
-                        onMouseLeave={() => setHoveredId((prev) => (prev === card.id ? null : prev))}
-                        onClick={() => handleCardClick(card)}
                         className={`relative w-[86px] sm:w-[104px] xl:w-[116px] h-[94px] sm:h-[110px] xl:h-[124px] rounded-xl overflow-hidden border-[2.5px] shrink-0 flex flex-col select-none text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass} ${
                           isActiveSessionCard
                             ? 'ring-3 ring-emerald-300 shadow-[0_8px_18px_rgba(52,211,153,0.5)] cursor-pointer'
@@ -427,52 +504,100 @@ export function CardHandFan({
           </div>
           </div>
 
-          {/* RIGHT-SIDE CARD DETAIL PREVIEW (portaled to body for reliable mobile positioning) */}
-          {hoveredId &&
+          {/* CARD DETAIL PREVIEW (hover on desktop, long-press on mobile) */}
+          {activePreviewId &&
             !isSelectingCard &&
             typeof document !== 'undefined' &&
             (() => {
-              const hCard = player.hand.find((c) => c.id === hoveredId);
+              const hCard = player.hand.find((c) => c.id === activePreviewId);
               if (!hCard) return null;
               const cat = hCard.category ?? (hCard.type === 'RED' ? 'ATTACK' : 'DEFENSE');
               const catMeta = CARD_CATEGORY_META[cat];
+              const isTouchOpen = touchPreviewId === hCard.id;
+              const hTargets = isMyTurn
+                ? getValidDropTargets(game, hCard)
+                : { playable: false, category: 'SELF' as const, playerIds: [], shopIds: [], nodeIds: [], canDropSelf: false };
               return createPortal(
-                <div
-                  className={`pointer-events-none fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] shadow-2xl backdrop-blur-md text-left text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass}`}
-                >
-                  <div className="flex sm:block [@media(max-height:540px)]:flex items-start gap-2.5">
-                    <div className="w-[68px] h-[54px] shrink-0 sm:hidden [@media(max-height:540px)]:block rounded-xl overflow-hidden border-2 border-[#1d2142]">
-                      <CardArtwork artKey={hCard.artKey} category={cat} value={hCard.value} className="w-full h-full" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1 text-[9.5px] font-extrabold">
-                        <span className={`px-1.5 py-0.5 rounded shrink-0 ${catMeta.badgeClass}`}>
-                          {catMeta.shortLabel}
-                        </span>
-                        <span className="text-slate-600 truncate">{hCard.timing}</span>
-                      </div>
-                      <div className="hidden sm:block [@media(max-height:540px)]:hidden mt-2 h-[96px] w-full rounded-xl overflow-hidden border-2 border-[#1d2142]">
+                <>
+                  {isTouchOpen && (
+                    <div
+                      className="fixed inset-0 z-[89] bg-[#090c1c]/28"
+                      onClick={() => setTouchPreviewId(null)}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div
+                    className={`${
+                      isTouchOpen ? 'pointer-events-auto' : 'pointer-events-none'
+                    } fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] shadow-2xl backdrop-blur-md text-left text-slate-900 ${catMeta.bgClass} ${catMeta.borderClass}`}
+                  >
+                    {isTouchOpen && (
+                      <button
+                        type="button"
+                        onClick={() => setTouchPreviewId(null)}
+                        className="absolute top-2 right-2 p-1 rounded-lg bg-white/80 hover:bg-white border border-slate-300 text-slate-700 cursor-pointer"
+                        aria-label="Đóng xem thẻ"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <div className="flex sm:block [@media(max-height:540px)]:flex items-start gap-2.5 pr-6 sm:pr-0">
+                      <div className="w-[68px] h-[54px] shrink-0 sm:hidden [@media(max-height:540px)]:block rounded-xl overflow-hidden border-2 border-[#1d2142]">
                         <CardArtwork artKey={hCard.artKey} category={cat} value={hCard.value} className="w-full h-full" />
                       </div>
-                      <div className="font-display font-extrabold text-[13px] sm:text-sm text-[#1d2142] mt-1.5 sm:mt-2 [@media(max-height:540px)]:mt-1 leading-tight">
-                        {hCard.name}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1 text-[9.5px] font-extrabold">
+                          <span className={`px-1.5 py-0.5 rounded shrink-0 ${catMeta.badgeClass}`}>
+                            {catMeta.shortLabel}
+                          </span>
+                          <span className="text-slate-600 truncate">{hCard.timing}</span>
+                        </div>
+                        <div className="hidden sm:block [@media(max-height:540px)]:hidden mt-2 h-[96px] w-full rounded-xl overflow-hidden border-2 border-[#1d2142]">
+                          <CardArtwork artKey={hCard.artKey} category={cat} value={hCard.value} className="w-full h-full" />
+                        </div>
+                        <div className="font-display font-extrabold text-[13px] sm:text-sm text-[#1d2142] mt-1.5 sm:mt-2 [@media(max-height:540px)]:mt-1 leading-tight">
+                          {hCard.name}
+                        </div>
                       </div>
                     </div>
+                    <p className="text-[11.5px] sm:text-[11px] text-slate-800 leading-snug mt-2 sm:mt-1">
+                      {hCard.description}
+                    </p>
+                    {hCard.note && (
+                      <div className="text-[10.5px] sm:text-[10px] font-semibold text-indigo-700 mt-1">
+                        Ghi chú: {hCard.note}
+                      </div>
+                    )}
+                    {hCard.specialReq && (
+                      <div className="text-[10px] font-semibold text-rose-700 mt-1 pt-1 border-t border-slate-200">
+                        {hCard.specialReq}
+                      </div>
+                    )}
+                    {isTouchOpen && (
+                      <div className="mt-2.5 pt-2 border-t border-slate-300/70 flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold text-slate-600">
+                          {hTargets.playable ? 'Chạm ra ngoài để đóng' : mustDrawFirst ? 'Cần rút bài trước' : 'Chưa dùng được'}
+                        </span>
+                        {hTargets.playable && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTouchPreviewId(null);
+                              if (isTargetedCard(hTargets) && onStartCardSelection) {
+                                onStartCardSelection(hCard);
+                              } else {
+                                onCardPlayWithTarget(hCard);
+                              }
+                            }}
+                            className="px-3 py-1 rounded-lg bg-[#1d2142] text-amber-300 text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+                          >
+                            {isTargetedCard(hTargets) ? 'Chọn mục tiêu' : 'Dùng thẻ'}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-[11.5px] sm:text-[11px] text-slate-800 leading-snug mt-2 sm:mt-1">
-                    {hCard.description}
-                  </p>
-                  {hCard.note && (
-                    <div className="text-[10.5px] sm:text-[10px] font-semibold text-indigo-700 mt-1">
-                      Ghi chú: {hCard.note}
-                    </div>
-                  )}
-                  {hCard.specialReq && (
-                    <div className="text-[10px] font-semibold text-rose-700 mt-1 pt-1 border-t border-slate-200">
-                      {hCard.specialReq}
-                    </div>
-                  )}
-                </div>,
+                </>,
                 document.body
               );
             })()}

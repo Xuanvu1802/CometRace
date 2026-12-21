@@ -1,5 +1,5 @@
-import { Lock } from 'lucide-react';
-import { useState } from 'react';
+import { Lock, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ZODIAC_MAP } from '../data/zodiacs';
 import { PlayerState } from '../types/game';
@@ -26,17 +26,84 @@ export function SkillCard({
   const interactive = !isUsed && canActivate;
 
   const [hovered, setHovered] = useState(false);
+  const [touchPreviewOpen, setTouchPreviewOpen] = useState(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const showPreview = hovered || touchPreviewOpen;
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearLongPressTimer();
+  }, []);
 
   const timingShort = zodiac.skillTiming === 'ANYTIME' ? 'MỌI LÚC' : 'LƯỢT';
   const timingLong =
     zodiac.skillTiming === 'ANYTIME' ? 'Bất cứ lúc nào' : 'Trong lượt của bản thân';
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+    longPressTriggeredRef.current = false;
+    clearLongPressTimer();
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressTriggeredRef.current = true;
+      setTouchPreviewOpen(true);
+      setHovered(false);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(18);
+      }
+    }, 380);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartPosRef.current;
+    const touch = e.touches[0];
+    if (!start || !touch) return;
+    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) {
+      clearLongPressTimer();
+    }
+  };
+
+  const handleTouchEnd = () => {
+    clearLongPressTimer();
+    touchStartPosRef.current = null;
+  };
+
   return (
     <>
       <div
-        onMouseEnter={() => setHovered(true)}
+        onMouseEnter={() => {
+          if (!touchPreviewOpen) setHovered(true);
+        }}
         onMouseLeave={() => setHovered(false)}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        onContextMenu={(e) => {
+          if ('ontouchstart' in window) {
+            e.preventDefault();
+          }
+        }}
         onClick={() => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            return;
+          }
+          if (touchPreviewOpen) {
+            setTouchPreviewOpen(false);
+            return;
+          }
           if (interactive) onActivateSkill();
         }}
         style={{
@@ -47,8 +114,9 @@ export function SkillCard({
           transition:
             'transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, opacity 150ms ease',
           transformOrigin: 'bottom center',
-          zIndex: hovered ? 60 : 22,
+          zIndex: showPreview ? 60 : 22,
           opacity: isUsed ? 0.72 : interactive ? 1 : 0.62,
+          WebkitTouchCallout: 'none',
         }}
         className={`relative w-[86px] sm:w-[104px] xl:w-[116px] h-[94px] sm:h-[110px] xl:h-[124px] rounded-xl overflow-visible border-[2.5px] shrink-0 select-none flex flex-col text-slate-900 bg-[#faf5ff] ${
           isUsed
@@ -68,67 +136,106 @@ export function SkillCard({
             : `${zodiac.skillName}: ${zodiac.skillDescription}`
         }
       >
-        {/* Hover full description popover — portaled to body so transform never traps fixed positioning */}
-        {hovered &&
+        {/* Hover / long-press full description popover — portaled to body */}
+        {showPreview &&
           typeof document !== 'undefined' &&
           createPortal(
-            <div className="pointer-events-none fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] border-[#7c3aed] bg-[#faf5ff] shadow-2xl text-left text-slate-900">
-              {/* Compact horizontal header on mobile / short landscape phones, vertical on desktop */}
-              <div className="flex sm:block [@media(max-height:540px)]:flex items-start gap-2.5">
-                <div className="w-[68px] h-[54px] shrink-0 sm:hidden [@media(max-height:540px)]:block rounded-xl overflow-hidden border-2 border-[#1d2142]">
-                  <SkillArtwork zodiac={zodiac} size="sm" className="w-full h-full" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1 text-[9.5px] font-extrabold">
-                    <span className="px-1.5 py-0.5 rounded bg-purple-600 text-white shrink-0">
-                      KỸ NĂNG
-                    </span>
-                    <span className="text-slate-600 truncate">{timingLong}</span>
-                  </div>
-                  <div className="hidden sm:block [@media(max-height:540px)]:hidden mt-2 h-[96px] w-full rounded-xl overflow-hidden border-2 border-[#1d2142]">
-                    <SkillArtwork zodiac={zodiac} size="lg" className="w-full h-full" />
-                  </div>
-                  <div className="flex items-center justify-between gap-1.5 mt-1.5 sm:mt-2 [@media(max-height:540px)]:mt-1">
-                    <div className="font-display font-extrabold text-[13px] sm:text-sm text-[#1d2142] leading-tight truncate">
-                      {zodiac.skillName}
-                    </div>
-                    <span
-                      className="text-[9px] font-extrabold px-1.5 py-0.5 rounded text-white shrink-0"
-                      style={{ backgroundColor: zodiac.color }}
-                    >
-                      {zodiac.name}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <p className="text-[11.5px] sm:text-[11px] text-slate-800 leading-snug mt-2 sm:mt-1">
-                {zodiac.skillDescription}
-              </p>
-              {zodiac.skillNote && (
-                <div className="text-[10.5px] sm:text-[10px] font-semibold text-indigo-700 mt-1">
-                  Ghi chú: {zodiac.skillNote}
-                </div>
+            <>
+              {touchPreviewOpen && (
+                <div
+                  className="fixed inset-0 z-[89] bg-[#090c1c]/28"
+                  onClick={() => setTouchPreviewOpen(false)}
+                  aria-hidden="true"
+                />
               )}
               <div
-                className={`text-[10px] font-semibold mt-1.5 pt-1 border-t border-slate-200 ${
-                  isUsed
-                    ? 'text-slate-500'
-                    : isArmed
-                      ? 'text-sky-700'
-                      : interactive
-                        ? 'text-purple-700'
-                        : 'text-rose-700'
-                }`}
+                className={`${
+                  touchPreviewOpen ? 'pointer-events-auto' : 'pointer-events-none'
+                } fixed left-2.5 right-2.5 sm:left-auto sm:right-3 bottom-[162px] sm:bottom-[154px] xl:bottom-[166px] [@media(max-height:540px)]:bottom-[136px] [@media(max-height:540px)]:left-2.5 [@media(max-height:540px)]:right-auto [@media(max-height:540px)]:w-[min(320px,calc(100vw-20px))] z-[90] sm:w-[244px] max-h-[calc(100dvh-172px)] [@media(max-height:540px)]:max-h-[calc(100dvh-146px)] overflow-y-auto rounded-2xl p-2.5 sm:p-3 border-[2.5px] border-[#7c3aed] bg-[#faf5ff] shadow-2xl text-left text-slate-900`}
               >
-                {isUsed
-                  ? 'Đã khóa · Đi vào ô Khôi phục kỹ năng để mở lại.'
-                  : isArmed
-                    ? 'Đang kích hoạt hiệu ứng chờ.'
-                    : interactive
-                      ? 'Nhấn vào thẻ để kích hoạt kỹ năng!'
-                      : 'Chưa thể kích hoạt ở pha hiện tại.'}
+                {touchPreviewOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setTouchPreviewOpen(false)}
+                    className="absolute top-2 right-2 p-1 rounded-lg bg-white/80 hover:bg-white border border-slate-300 text-slate-700 cursor-pointer"
+                    aria-label="Đóng xem kỹ năng"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {/* Compact horizontal header on mobile / short landscape phones, vertical on desktop */}
+                <div className="flex sm:block [@media(max-height:540px)]:flex items-start gap-2.5 pr-6 sm:pr-0">
+                  <div className="w-[68px] h-[54px] shrink-0 sm:hidden [@media(max-height:540px)]:block rounded-xl overflow-hidden border-2 border-[#1d2142]">
+                    <SkillArtwork zodiac={zodiac} size="sm" className="w-full h-full" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1 text-[9.5px] font-extrabold">
+                      <span className="px-1.5 py-0.5 rounded bg-purple-600 text-white shrink-0">
+                        KỸ NĂNG
+                      </span>
+                      <span className="text-slate-600 truncate">{timingLong}</span>
+                    </div>
+                    <div className="hidden sm:block [@media(max-height:540px)]:hidden mt-2 h-[96px] w-full rounded-xl overflow-hidden border-2 border-[#1d2142]">
+                      <SkillArtwork zodiac={zodiac} size="lg" className="w-full h-full" />
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5 mt-1.5 sm:mt-2 [@media(max-height:540px)]:mt-1">
+                      <div className="font-display font-extrabold text-[13px] sm:text-sm text-[#1d2142] leading-tight truncate">
+                        {zodiac.skillName}
+                      </div>
+                      <span
+                        className="text-[9px] font-extrabold px-1.5 py-0.5 rounded text-white shrink-0"
+                        style={{ backgroundColor: zodiac.color }}
+                      >
+                        {zodiac.name}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[11.5px] sm:text-[11px] text-slate-800 leading-snug mt-2 sm:mt-1">
+                  {zodiac.skillDescription}
+                </p>
+                {zodiac.skillNote && (
+                  <div className="text-[10.5px] sm:text-[10px] font-semibold text-indigo-700 mt-1">
+                    Ghi chú: {zodiac.skillNote}
+                  </div>
+                )}
+                <div
+                  className={`text-[10px] font-semibold mt-1.5 pt-1 border-t border-slate-200 flex items-center justify-between gap-2 ${
+                    isUsed
+                      ? 'text-slate-500'
+                      : isArmed
+                        ? 'text-sky-700'
+                        : interactive
+                          ? 'text-purple-700'
+                          : 'text-rose-700'
+                  }`}
+                >
+                  <span>
+                    {isUsed
+                      ? 'Đã khóa · Đi vào ô Khôi phục kỹ năng để mở lại.'
+                      : isArmed
+                        ? 'Đang kích hoạt hiệu ứng chờ.'
+                        : interactive
+                          ? touchPreviewOpen
+                            ? 'Chạm ra ngoài để đóng'
+                            : 'Nhấn vào thẻ để kích hoạt kỹ năng!'
+                          : 'Chưa thể kích hoạt ở pha hiện tại.'}
+                  </span>
+                  {touchPreviewOpen && interactive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTouchPreviewOpen(false);
+                        onActivateSkill();
+                      }}
+                      className="px-3 py-1 rounded-lg bg-[#7c3aed] text-white text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Dùng KN
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>,
+            </>,
             document.body
           )}
 
