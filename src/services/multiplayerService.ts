@@ -234,6 +234,18 @@ export async function getRoomInfo(codeRaw: string): Promise<MultiplayerRoom | nu
   }
 }
 
+export async function getMatchStateDoc(codeRaw: string): Promise<MatchStateDoc | null> {
+  const code = normalizeRoomCode(codeRaw);
+  if (!isValidRoomCodeFormat(code)) return null;
+  try {
+    const snap = await getDoc(doc(db, 'rooms', code, 'state', 'current'));
+    if (!snap.exists()) return null;
+    return snap.data() as MatchStateDoc;
+  } catch {
+    return null;
+  }
+}
+
 export async function joinRoom(
   codeRaw: string,
   player: GuestPlayerIdentity,

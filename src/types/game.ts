@@ -338,12 +338,21 @@ export interface CardTileAlert {
   kind: 'ADD' | 'DROP' | 'IMMUNE' | 'EMPTY';
   playerName: string;
   cardName?: string;
+  cardType?: CardColorType;
 }
 
 export interface TargetActionAlert {
   id: string;
   text: string;
   tone: 'RED' | 'PURPLE' | 'BLUE' | 'GOLD';
+  title?: string;
+  badgeText?: string;
+  typeLabel?: string;
+  artKey?: string;
+  category?: EquipmentCategory;
+  value?: number;
+  zodiacSymbol?: string;
+  zodiacColor?: string;
 }
 
 export interface AutoCollectEvent {
@@ -362,6 +371,39 @@ export interface SkillRestoreEvent {
   playerName: string;
   nodeId?: string;
   source: 'TILE' | 'CARD';
+}
+
+export interface CometStrikeEvent {
+  id: string;
+  shopId: string;
+  shopName: string;
+  nodeId: string;
+  timestamp: number;
+}
+
+export interface DiceRollEvent {
+  id: string;
+  playerId: string;
+  playerUid?: string;
+  value: number;
+}
+
+export interface DrawCardEvent {
+  id: string;
+  playerId: string;
+  playerUid?: string;
+  playerName: string;
+  cardName: string;
+  cardType: CardColorType;
+  source: 'TURN' | 'TILE';
+}
+
+export interface CrateLossEvent {
+  id: string;
+  playerId: string;
+  playerName: string;
+  nodeId: string;
+  amount: number;
 }
 
 export type CardTargetCategory = 'SELF' | 'OPPONENT' | 'SHOP' | 'BUS_STOP';
@@ -408,6 +450,7 @@ export type TurnDurationOption = 15 | 30 | 60;
 
 export interface GameSettings {
   soundEnabled: boolean;
+  cometVolume?: number;
   allowDuplicateZodiacs: boolean;
   showMoveHints: boolean;
   privacyGuard: boolean;
@@ -450,6 +493,9 @@ export interface GameState {
   lastPushInfo: { pusherName: string; victimNames: string[]; stoleFrom: string | null } | null;
   lastAutoCollect?: AutoCollectEvent | null;
   lastSkillRestore?: SkillRestoreEvent | null;
+  lastCometStrike?: CometStrikeEvent | null;
+  lastDiceRollEvent?: DiceRollEvent | null;
+  lastDrawEvent?: DrawCardEvent | null;
   controlledMoverPlayerId?: string | null;
   revealedTopCard?: EquipmentCardDef | null;
   logs: GameLogEntry[];

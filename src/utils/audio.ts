@@ -3,13 +3,17 @@ const COMET_IMPACT_AUDIO_URL = '/assets/aistudio/cartoon_music-cartoon-bomb-impa
 const COMET_AUDIO_START_SEC = 3.15;
 const COMET_AUDIO_DURATION_SEC = 3.35;
 
+const MAX_COMET_VOLUME = 0.85;
+
 class SoundManager {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private cometVolume = 0.5;
   private cometAudio: HTMLAudioElement | null = null;
   private cometBuffer: AudioBuffer | null = null;
   private cometBufferPromise: Promise<AudioBuffer | null> | null = null;
   private activeCometSource: AudioBufferSourceNode | null = null;
+  private activeCometGain: GainNode | null = null;
 
   public setEnabled(enabled: boolean) {
     this.enabled = enabled;
@@ -20,12 +24,24 @@ class SoundManager {
     }
   }
 
+  public setCometVolume(volume01: number) {
+    const clamped = Number.isFinite(volume01) ? Math.max(0, Math.min(1, volume01)) : 0.5;
+    this.cometVolume = clamped;
+    const effective = clamped * MAX_COMET_VOLUME;
+    if (this.cometAudio) {
+      this.cometAudio.volume = effective;
+    }
+    if (this.activeCometGain && this.ctx) {
+      this.activeCometGain.gain.setValueAtTime(effective, this.ctx.currentTime);
+    }
+  }
+
   private getCometAudio(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
     if (!this.cometAudio) {
       this.cometAudio = new Audio(COMET_IMPACT_AUDIO_URL);
       this.cometAudio.preload = 'auto';
-      this.cometAudio.volume = 0.425;
+      this.cometAudio.volume = this.cometVolume * MAX_COMET_VOLUME;
       this.cometAudio.load();
     }
     return this.cometAudio;
@@ -40,6 +56,7 @@ class SoundManager {
       }
       this.activeCometSource = null;
     }
+    this.activeCometGain = null;
     if (this.cometAudio && !this.cometAudio.paused) {
       this.cometAudio.pause();
     }
@@ -168,14 +185,16 @@ class SoundManager {
   }
 
   public playCometStrike() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.cometVolume <= 0) return;
     this.stopCometAudio();
+    const effective = this.cometVolume * MAX_COMET_VOLUME;
+    const synthScale = this.cometVolume * 2;
 
     const playSynthFallback = () => {
       // Timed to match 1500ms meteor animation with impact at 1050ms.
-      this.tone(420, 1.0, 'sawtooth', 0.04, 0, 960);
-      this.tone(110, 0.65, 'triangle', 0.14, 1.02, 42);
-      this.tone(75, 0.5, 'square', 0.06, 1.04, 38);
+      this.tone(420, 1.0, 'sawtooth', 0.04 * synthScale, 0, 960);
+      this.tone(110, 0.65, 'triangle', 0.14 * synthScale, 1.02, 42);
+      this.tone(75, 0.5, 'square', 0.06 * synthScale, 1.04, 38);
     };
 
     const ctx = this.getContext();
@@ -184,13 +203,17 @@ class SoundManager {
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
         source.buffer = this.cometBuffer;
-        gain.gain.setValueAtTime(0.425, ctx.currentTime);
+        gain.gain.setValueAtTime(effective, ctx.currentTime);
         source.connect(gain);
         gain.connect(ctx.destination);
         source.onended = () => {
-          if (this.activeCometSource === source) this.activeCometSource = null;
+          if (this.activeCometSource === source) {
+            this.activeCometSource = null;
+            this.activeCometGain = null;
+          }
         };
         this.activeCometSource = source;
+        this.activeCometGain = gain;
         source.start(0, COMET_AUDIO_START_SEC, COMET_AUDIO_DURATION_SEC);
         return;
       } catch {
@@ -206,6 +229,7 @@ class SoundManager {
     const audio = this.getCometAudio();
     if (audio) {
       try {
+        audio.volume = effective;
         audio.currentTime = COMET_AUDIO_START_SEC;
         const p = audio.play();
         if (p && typeof p.catch === 'function') {

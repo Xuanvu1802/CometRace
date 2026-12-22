@@ -266,14 +266,36 @@ body,
 }
 
 @keyframes card-tile-popup {
-  0% { transform: translate(-50%, -44%) scale(0.84); opacity: 0; }
-  16% { transform: translate(-50%, -50%) scale(1.04); opacity: 1; }
-  26%, 78% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-  100% { transform: translate(-50%, -56%) scale(0.94); opacity: 0; }
+  0% { transform: translate(-50%, -44%) scale(0.76); opacity: 0; }
+  14% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+  22%, 80% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -54%) scale(0.92); opacity: 0; }
 }
 
 .animate-card-tile-popup {
-  animation: card-tile-popup 1100ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: card-tile-popup 1000ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes card-tile-popup-left {
+  0% { transform: translate(calc(-100% - 8px), -44%) scale(0.78); opacity: 0; }
+  14% { transform: translate(calc(-100% - 8px), -50%) scale(1.05); opacity: 1; }
+  22%, 80% { transform: translate(calc(-100% - 8px), -50%) scale(1); opacity: 1; }
+  100% { transform: translate(calc(-100% - 8px), -54%) scale(0.92); opacity: 0; }
+}
+
+@keyframes card-tile-popup-right {
+  0% { transform: translate(8px, -44%) scale(0.78); opacity: 0; }
+  14% { transform: translate(8px, -50%) scale(1.05); opacity: 1; }
+  22%, 80% { transform: translate(8px, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(8px, -54%) scale(0.92); opacity: 0; }
+}
+
+.animate-card-tile-popup-left {
+  animation: card-tile-popup-left 1000ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-card-tile-popup-right {
+  animation: card-tile-popup-right 1000ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes toast-float {
@@ -320,6 +342,48 @@ body,
     transform: translate(var(--fly-dx, 0px), var(--fly-dy, -260px)) scale(0.55);
     opacity: 0;
   }
+}
+
+@keyframes crate-loss-shard {
+  0% {
+    transform: translate(-50%, -50%) scale(0.95) rotate(0deg);
+    opacity: 1;
+  }
+  32% {
+    transform: translate(calc(-50% + var(--toss-x, 42px) * 0.6), calc(-50% + var(--toss-y, -56px))) scale(1.12) rotate(var(--toss-rot, 160deg));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--toss-x, 68px)), calc(-50% + 52px)) scale(0.68) rotate(calc(var(--toss-rot, 160deg) * 2.2));
+    opacity: 0;
+  }
+}
+
+.animate-crate-loss-shard {
+  animation: crate-loss-shard 1050ms cubic-bezier(0.22, 0.72, 0.36, 1) forwards;
+}
+
+@keyframes crate-loss-label {
+  0% {
+    transform: translate(-50%, -50%) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(-50%, -115%) scale(1.08);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-50%, -148%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -178%) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.animate-crate-loss-label {
+  animation: crate-loss-label 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-crate-fly {

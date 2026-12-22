@@ -8,6 +8,7 @@ const SETTINGS_KEY = 'cuoc_dua_sao_choi_settings_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   soundEnabled: true,
+  cometVolume: 50,
   allowDuplicateZodiacs: false,
   showMoveHints: true,
   privacyGuard: true,
@@ -81,6 +82,10 @@ export function loadSettings(): GameSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
     merged.totalCrates = clampTotalCrates(merged.totalCrates);
+    const rawCometVol = Number(merged.cometVolume);
+    merged.cometVolume = Number.isFinite(rawCometVol)
+      ? Math.max(0, Math.min(100, Math.round(rawCometVol)))
+      : 50;
     return merged;
   } catch {
     return DEFAULT_SETTINGS;

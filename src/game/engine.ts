@@ -411,41 +411,49 @@ export interface ExactMoveOption {
 }
 
 /**
- * Tính TẤT CẢ ô đích và đường đi hợp lệ khi đi đúng `steps` bước không quay đầu/lặp ô.
- * Nếu gặp ngõ cụt trước khi hết bước, vẫn trả về điểm dừng ngõ cụt đó.
+ * Tính TẤT CẢ ô đích và đường đi hợp lệ khi đi từ 1 đến `steps` bước không quay đầu/lặp ô.
+ * Người chơi có thể chọn bất kỳ ô nào trên đường cho đến khi hết số ô phải đi.
  */
 export function getAllExactMoveOptions(
   fromNodeId: string,
   steps: number,
-  prevNodeId: string | null = null
+  prevNodeId: string | null = null,
+  includeIntermediate = true
 ): ExactMoveOption[] {
   if (steps <= 0) return [];
   const resultsByDest = new Map<string, ExactMoveOption>();
 
   const dfs = (curId: string, prevId: string | null, remaining: number, path: string[], visited: Set<string>) => {
-    if (remaining === 0) {
-      if (!resultsByDest.has(curId)) {
+    const movedSteps = path.length - 1;
+    if (movedSteps > 0 && (includeIntermediate || remaining === 0)) {
+      const existing = resultsByDest.get(curId);
+      if (!existing || movedSteps < existing.steps) {
         resultsByDest.set(curId, {
           destinationNodeId: curId,
           path: [...path],
-          steps: path.length - 1,
+          steps: movedSteps,
           isDeadEnd: false,
         });
       }
-      return;
     }
+
+    if (remaining === 0) return;
 
     const neighbors = ADJACENCY_MAP[curId] || [];
     const nextCandidates = neighbors.filter((nb) => nb !== prevId && !visited.has(nb));
     if (nextCandidates.length === 0) {
-      // Ngõ cụt: buộc dừng sớm tại ô hiện tại (nếu đã bước ít nhất 1 bước)
-      if (path.length > 1 && !resultsByDest.has(curId)) {
-        resultsByDest.set(curId, {
-          destinationNodeId: curId,
-          path: [...path],
-          steps: path.length - 1,
-          isDeadEnd: true,
-        });
+      if (movedSteps > 0) {
+        const existing = resultsByDest.get(curId);
+        if (!existing) {
+          resultsByDest.set(curId, {
+            destinationNodeId: curId,
+            path: [...path],
+            steps: movedSteps,
+            isDeadEnd: true,
+          });
+        } else {
+          existing.isDeadEnd = true;
+        }
       }
       return;
     }
@@ -548,11 +556,21 @@ export function drawTurnCard(prevState: GameState): GameState {
   player.hasDrawnThisTurn = true;
   if (card) {
     player.hand.push(card);
+    state.lastDrawEvent = {
+      id: `draw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      playerId: player.id,
+      playerUid: player.uid,
+      playerName: player.name,
+      cardName: card.name,
+      cardType: card.type,
+      source: 'TURN',
+    };
     state.logs = [
-      makeLog(state.round, `${player.name} rút thẻ "${card.name}" (${card.type === 'RED' ? 'Đỏ' : 'Xanh'}).`, 'ACTION'),
+      makeLog(state.round, `${player.name} rút +1 thẻ trang bị.`, 'ACTION'),
       ...state.logs,
     ].slice(0, 60);
   } else {
+    state.lastDrawEvent = null;
     state.logs = [
       makeLog(state.round, `Bộ bài trang bị đã hết, ${player.name} không rút thêm được.`, 'INFO'),
       ...state.logs,
@@ -586,6 +604,14 @@ export function applyDiceRoll(prevState: GameState, forcedValue?: number): GameS
     player.reverseDiceNext = false;
     reversedNote = ` (bị đảo mặt ngược từ ${originalRoll} → ${roll}!)`;
   }
+
+  // Ghi nhận sự kiện gieo xúc xắc duy nhất để đồng bộ animation online đúng 1 lần
+  state.lastDiceRollEvent = {
+    id: `dre_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    playerId: player.id,
+    playerUid: player.uid,
+    value: roll,
+  };
 
   // Trường hợp ô NỔ SHOP yêu cầu gieo số lá Sao Chổi cần lật
   if (state.shopBoomRollPending) {
@@ -648,14 +674,19 @@ export function applyDiceRoll(prevState: GameState, forcedValue?: number): GameS
     if (roll === 1 || roll === 6) {
       player.inSchool = false;
       player.nodeId = 'm-mid-g';
+      player.hasRolledThisTurn = false;
+      player.hasMovedThisTurn = false;
+      state.movePath = ['m-mid-g'];
+      state.phase = 'ROLL';
       state.logs = [
         makeLog(
           state.round,
-          `${player.name} gieo được ${roll}${reversedNote}! TỐT NGHIỆP thành công và di chuyển tới ô Tốt nghiệp!`,
+          `${player.name} gieo được ${roll}${reversedNote}! TỐT NGHIỆP tới ô Tốt nghiệp và được THÊM 1 lượt gieo xúc xắc!`,
           'ACTION'
         ),
         ...state.logs,
       ].slice(0, 60);
+      return state;
     } else {
       state.logs = [
         makeLog(
@@ -1088,8 +1119,17 @@ function resolveLandingTile(state: GameState, player: PlayerState, enteredViaMov
     const card = pullEquipmentCard(state);
     if (card) {
       player.hand.push(card);
+      state.lastDrawEvent = {
+        id: `draw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        playerId: player.id,
+        playerUid: player.uid,
+        playerName: player.name,
+        cardName: card.name,
+        cardType: card.type,
+        source: 'TILE',
+      };
       state.logs = [
-        makeLog(state.round, `${player.name} ghé ô Thêm Trang Bị và rút được "${card.name}".`, 'ACTION'),
+        makeLog(state.round, `${player.name} ghé ô Thêm Trang Bị (+1 thẻ).`, 'ACTION'),
         ...state.logs,
       ].slice(0, 60);
       enforceHandLimit(state, player);
@@ -1397,7 +1437,7 @@ export function movePlayerToNode(prevState: GameState, targetNodeId: string): Ga
     state.logs = [
       makeLog(
         state.round,
-        `${mover.name} đi ${choice.steps} bước tới ngã rẽ ${targetNode.label} (còn ${state.remainingSteps} bước — chọn hướng tiếp!).`,
+        `${mover.name} đi ${choice.steps} bước tới ${targetNode.label} (còn ${state.remainingSteps} bước — chọn ô tiếp!).`,
         'INFO'
       ),
       ...state.logs,
@@ -2735,6 +2775,14 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
     // ============ HỖ TRỢ (16 lá) ============
     case 'SET_DICE_VALUE': {
       const chosen = Math.min(6, Math.max(1, card.value ?? 1));
+      if (state.phase === 'ACTION' && !state.shopBoomRollPending) {
+        consumed = false;
+        break;
+      }
+      if (player.inSchool && !state.shopBoomRollPending && chosen !== 1 && chosen !== 6) {
+        consumed = false;
+        break;
+      }
       if (state.phase === 'ROLL' || state.shopBoomRollPending) {
         const removeIdx = player.hand.findIndex((c) => c.id === cardId);
         if (removeIdx !== -1) {
@@ -2756,24 +2804,29 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
           ...state.logs,
         ].slice(0, 60);
       } else {
-        player.forcedDiceNext = chosen;
-        state.logs = [
-          makeLog(state.round, `${player.name} dùng "${card.name}" — lần gieo kế tiếp chắc chắn ra số ${chosen}!`, 'ACTION'),
-          ...state.logs,
-        ].slice(0, 60);
+        consumed = false;
       }
       break;
     }
 
     case 'DRAW_1_CARD': {
       const drawn = pullEquipmentCard(state);
-      if (drawn) player.hand.push(drawn);
+      if (!drawn) {
+        consumed = false;
+        break;
+      }
+      player.hand.push(drawn);
+      state.lastDrawEvent = {
+        id: `draw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        playerId: player.id,
+        playerUid: player.uid,
+        playerName: player.name,
+        cardName: drawn.name,
+        cardType: drawn.type,
+        source: 'TURN',
+      };
       state.logs = [
-        makeLog(
-          state.round,
-          `${player.name} dùng "${card.name}"${drawn ? ` và rút được "${drawn.name}"!` : ' nhưng bộ bài đã hết.'}`,
-          'ACTION'
-        ),
+        makeLog(state.round, `${player.name} dùng "${card.name}" và rút thêm +1 thẻ.`, 'ACTION'),
         ...state.logs,
       ].slice(0, 60);
       break;
@@ -2797,13 +2850,16 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
 
     case 'A_PLUS_GRADUATE': {
       const inSchoolPlayers = getActivePlayers(state).filter((p) => p.inSchool);
-      const targets = inSchoolPlayers.length > 0 ? inSchoolPlayers : getActivePlayers(state);
-      state.pendingSelection = {
-        kind: 'TARGET_PLAYER_GRADUATE_ONLY',
-        title: 'Bài Kiểm Tra A+',
-        subtitle: 'Chọn 1 người chơi bất kỳ (có thể chọn bản thân) để ra khỏi trường về ô Tốt Nghiệp.',
-        validPlayerIds: targets.map((p) => p.id),
-      };
+      if (inSchoolPlayers.length === 0) {
+        consumed = false;
+      } else {
+        state.pendingSelection = {
+          kind: 'TARGET_PLAYER_GRADUATE_ONLY',
+          title: 'Bài Kiểm Tra A+',
+          subtitle: 'Chọn 1 người chơi đang trong Trường Học để ra khỏi trường về ô Tốt Nghiệp.',
+          validPlayerIds: inSchoolPlayers.map((p) => p.id),
+        };
+      }
       break;
     }
 
@@ -2838,16 +2894,20 @@ export function playEquipmentCard(prevState: GameState, cardId: string): GameSta
     }
 
     case 'PERFECT_DICE_CARD': {
-      state.pendingSelection = {
-        kind: 'CHOOSE_DICE_VALUE',
-        title: 'Xí Ngầu Hoàn Hảo',
-        subtitle: 'Chọn bất kỳ mặt xí ngầu nào (1–6) bạn muốn.',
-      };
+      if (state.phase === 'ACTION' && !state.shopBoomRollPending) {
+        consumed = false;
+      } else {
+        state.pendingSelection = {
+          kind: 'CHOOSE_DICE_VALUE',
+          title: 'Xí Ngầu Hoàn Hảo',
+          subtitle: 'Chọn bất kỳ mặt xí ngầu nào (1–6) bạn muốn.',
+        };
+      }
       break;
     }
 
     case 'PATIN_BOOST_2': {
-      if (player.inSchool) {
+      if (player.inSchool || (state.phase === 'ACTION' && !state.shopBoomRollPending)) {
         consumed = false;
       } else {
         if (state.phase === 'MOVE') {
@@ -3545,6 +3605,13 @@ export function flipNextCometCard(prevState: GameState): GameState {
     ].slice(0, 60);
   }
 
+  state.lastCometStrike = {
+    id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    shopId: shop.id,
+    shopName: shop.name,
+    nodeId: shop.nodeId,
+    timestamp: Date.now(),
+  };
   state.activeCometReveal = {
     card,
     shopId: shop.id,
@@ -3987,7 +4054,9 @@ export function getValidDropTargets(state: GameState, card: EquipmentCardDef): V
     return { category, playable: false, canDropSelf: false, playerIds: [], shopIds: [], nodeIds: [] };
   }
 
-  const beforeRoll = !player.hasRolledThisTurn && state.phase !== 'MOVE';
+  const beforeRoll = !player.hasRolledThisTurn && !player.hasMovedThisTurn && state.phase === 'ROLL';
+  const afterMoveNoRoll = state.phase === 'ACTION' && !state.shopBoomRollPending;
+  const hasDrawableCards = state.equipmentDeck.length > 0 || state.equipmentDiscard.length > 0;
 
   switch (card.effect) {
     case 'BUS_TICKET': {
@@ -4023,6 +4092,10 @@ export function getValidDropTargets(state: GameState, card: EquipmentCardDef): V
       const ids = getActivePlayers(state).filter((p) => p.id !== player.id).map((p) => p.id);
       return { category, playable: ids.length > 0, canDropSelf: false, playerIds: ids, shopIds: [], nodeIds: [] };
     }
+    case 'ALL_TO_SCHOOL': {
+      const ok = getActivePlayers(state).some((p) => !p.inSchool);
+      return { category, playable: ok, canDropSelf: ok, playerIds: [], shopIds: [], nodeIds: [] };
+    }
     case 'PULL_FRIEND_TO_SCHOOL': {
       const ids = getActivePlayers(state).filter((p) => p.id !== player.id).map((p) => p.id);
       const ok = Boolean(player.inSchool) && ids.length > 0;
@@ -4036,8 +4109,7 @@ export function getValidDropTargets(state: GameState, card: EquipmentCardDef): V
     }
     case 'A_PLUS_GRADUATE': {
       const inSchoolIds = getActivePlayers(state).filter((p) => p.inSchool).map((p) => p.id);
-      const ids = inSchoolIds.length > 0 ? inSchoolIds : getActivePlayers(state).map((p) => p.id);
-      return { category, playable: ids.length > 0, canDropSelf: false, playerIds: ids, shopIds: [], nodeIds: [] };
+      return { category, playable: inSchoolIds.length > 0, canDropSelf: false, playerIds: inSchoolIds, shopIds: [], nodeIds: [] };
     }
     case 'FLIGHT_TO_SHOP': {
       const sids = state.shops.filter((s) => !s.destroyed).map((s) => s.id);
@@ -4048,8 +4120,22 @@ export function getValidDropTargets(state: GameState, card: EquipmentCardDef): V
       const sids = state.shops.filter((s) => !s.destroyed && s.crates > 0).map((s) => s.id);
       return { category, playable: sids.length > 0, canDropSelf: false, playerIds: [], shopIds: sids, nodeIds: [] };
     }
+    case 'SET_DICE_VALUE': {
+      const val = Math.min(6, Math.max(1, card.value ?? 1));
+      const inSchoolUseful = !player.inSchool || state.shopBoomRollPending || val === 1 || val === 6;
+      const ok = !afterMoveNoRoll && inSchoolUseful;
+      return { category, playable: ok, canDropSelf: ok, playerIds: [], shopIds: [], nodeIds: [] };
+    }
+    case 'PERFECT_DICE_CARD': {
+      const ok = !afterMoveNoRoll;
+      return { category, playable: ok, canDropSelf: ok, playerIds: [], shopIds: [], nodeIds: [] };
+    }
+    case 'DRAW_1_CARD':
+    case 'ALL_DRAW_1_CARD': {
+      return { category, playable: hasDrawableCards, canDropSelf: hasDrawableCards, playerIds: [], shopIds: [], nodeIds: [] };
+    }
     case 'PATIN_BOOST_2': {
-      const ok = !player.inSchool;
+      const ok = !player.inSchool && !afterMoveNoRoll && state.phase !== 'COMET_PHASE';
       return { category, playable: ok, canDropSelf: ok, playerIds: [], shopIds: [], nodeIds: [] };
     }
     default:

@@ -1,4 +1,4 @@
-import { Bot, Layers, MinusCircle, Package, PlusCircle, ShieldCheck, Sparkles, User, X, Zap } from 'lucide-react';
+import { Bot, Package, Sparkles, User, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BOARD_EDGES,
@@ -11,6 +11,7 @@ import {
   SHOP_BLUEPRINT_MAP,
   SHOP_BLUEPRINTS,
 } from '../data/boardMap';
+import { CARD_LIBRARY_ENTRIES } from '../data/equipmentCards';
 import { ZODIAC_MAP } from '../data/zodiacs';
 import { BOT_DIFFICULTY_META } from '../game/BotAI';
 import { getSessionHighlightNodeIds } from '../game/cardTargeting';
@@ -26,11 +27,13 @@ import {
   BoardNode,
   CardPlaySession,
   CardTileAlert,
+  CrateLossEvent,
   FloatingNotice,
   GameState,
   ShopState,
   TargetActionAlert,
 } from '../types/game';
+import { CardShowcasePopup, ShowcaseTone } from './CardShowcasePopup';
 import { ZodiacPawn } from './ZodiacPawn';
 
 interface BoardCanvasProps {
@@ -43,6 +46,7 @@ interface BoardCanvasProps {
   hoveredDropId: string | null;
   meteorTargetNodeId: string | null;
   flyingCrate: AutoCollectEvent | null;
+  crateLosses?: CrateLossEvent[];
   cardTileAlert?: CardTileAlert | null;
   targetActionAlert?: TargetActionAlert | null;
   boardDiceThrow?: BoardDiceThrow | null;
@@ -474,6 +478,7 @@ export function BoardCanvas({
   hoveredDropId,
   meteorTargetNodeId,
   flyingCrate,
+  crateLosses = [],
   cardTileAlert,
   targetActionAlert,
   boardDiceThrow,
@@ -1441,104 +1446,154 @@ export function BoardCanvas({
         );
       })()}
 
-      {/* Thrown Card Tile (+1 / -1 Thẻ) 1s Notification Box */}
-      {cardTileAlert && (() => {
-        const isAdd = cardTileAlert.kind === 'ADD';
-        const isDrop = cardTileAlert.kind === 'DROP';
-        const isImmune = cardTileAlert.kind === 'IMMUNE';
-        const borderCls = isAdd
-          ? 'border-emerald-300 shadow-[0_12px_36px_rgba(16,185,129,0.45)]'
-          : isDrop
-            ? 'border-rose-300 shadow-[0_12px_36px_rgba(244,63,94,0.45)]'
-            : isImmune
-              ? 'border-sky-300 shadow-[0_12px_36px_rgba(56,189,248,0.4)]'
-              : 'border-slate-300/80 shadow-[0_12px_32px_rgba(15,23,42,0.5)]';
-        const bgCls = isAdd
-          ? 'bg-emerald-950/78'
-          : isDrop
-            ? 'bg-rose-950/78'
-            : isImmune
-              ? 'bg-sky-950/78'
-              : 'bg-slate-900/78';
-        const iconWrapCls = isAdd
-          ? 'bg-emerald-400 text-slate-950'
-          : isDrop
-            ? 'bg-rose-500 text-white'
-            : isImmune
-              ? 'bg-sky-400 text-slate-950'
-              : 'bg-slate-500 text-white';
-        const titleColor = isAdd
-          ? 'text-emerald-300'
-          : isDrop
-            ? 'text-rose-300'
-            : isImmune
-              ? 'text-sky-300'
-              : 'text-slate-200';
-        const title = isAdd
-          ? '+1 THẺ'
-          : isImmune
-            ? 'MIỄN NHIỄM -1 THẺ'
-            : '-1 THẺ';
-        const subtitle = cardTileAlert.playerName;
-
+      {/* Tumbling Crate-Loss Burst Effect */}
+      {crateLosses.map((ev) => {
+        const n = BOARD_NODE_MAP[ev.nodeId];
+        if (!n) return null;
+        const leftPct = (n.x / BOARD_IMAGE_WIDTH) * 100;
+        const topPct = (n.y / BOARD_IMAGE_HEIGHT) * 100;
+        const shards = [
+          { tx: '-54px', ty: '-48px', rot: '-210deg', delay: '0ms' },
+          { tx: '58px', ty: '-58px', rot: '220deg', delay: '45ms' },
+          { tx: '12px', ty: '-74px', rot: '155deg', delay: '85ms' },
+        ];
         return (
           <div
-            key={cardTileAlert.id}
-            className={`pointer-events-none absolute top-1/2 left-1/2 z-50 animate-card-tile-popup flex items-center gap-3 px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl ${bgCls} backdrop-blur-xl border-2 ${borderCls} text-white min-w-[165px] max-w-[85%]`}
+            key={ev.id}
+            className="pointer-events-none absolute z-45"
+            style={{ left: `${leftPct}%`, top: `${topPct}%` }}
           >
-            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border-2 border-[#0e1124] shadow-md ${iconWrapCls}`}>
-              {isAdd ? (
-                <PlusCircle className="w-5 h-5 sm:w-6 sm:h-6" />
-              ) : isDrop ? (
-                <MinusCircle className="w-5 h-5 sm:w-6 sm:h-6" />
-              ) : isImmune ? (
-                <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
-              ) : (
-                <Layers className="w-5 h-5 sm:w-6 sm:h-6" />
-              )}
-            </div>
-            <div className="min-w-0 leading-tight">
-              <div className={`font-display font-extrabold text-base sm:text-lg tracking-wide whitespace-nowrap ${titleColor}`}>
-                {title}
+            {shards.map((s, idx) => (
+              <div
+                key={idx}
+                className="animate-crate-loss-shard absolute top-0 left-0 w-6 h-5 sm:w-7 sm:h-6 rounded-md bg-gradient-to-br from-orange-400 via-amber-500 to-orange-700 border-2 border-[#451a03] shadow-lg flex items-center justify-center"
+                style={{
+                  animationDelay: s.delay,
+                  ['--toss-x' as string]: s.tx,
+                  ['--toss-y' as string]: s.ty,
+                  ['--toss-rot' as string]: s.rot,
+                }}
+              >
+                <Package className="w-3.5 h-3.5 text-amber-100 drop-shadow" />
               </div>
-              <div className="text-[11px] sm:text-xs font-semibold text-white/90 truncate max-w-[180px] sm:max-w-[240px]">
-                {subtitle}
-              </div>
+            ))}
+            <div className="animate-crate-loss-label absolute top-0 left-0 px-2.5 sm:px-3 py-1 rounded-full bg-rose-600 text-white font-display font-extrabold text-[11px] sm:text-sm border-2 border-[#0e1124] shadow-xl whitespace-nowrap">
+              -{ev.amount} THÙNG ĐỒ
             </div>
           </div>
         );
-      })()}
+      })}
 
-      {/* Target Action Alert: who used which card/skill on whom */}
-      {targetActionAlert && (
-        <div
-          key={targetActionAlert.id}
-          className={`pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-50 animate-pop-in flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl backdrop-blur-xl border-2 text-white shadow-2xl max-w-[90%] ${
-            targetActionAlert.tone === 'RED'
-              ? 'bg-rose-950/82 border-rose-300/95'
-              : targetActionAlert.tone === 'PURPLE'
-                ? 'bg-purple-950/82 border-purple-300/95'
-                : targetActionAlert.tone === 'BLUE'
-                  ? 'bg-sky-950/82 border-sky-300/95'
-                  : 'bg-amber-950/82 border-amber-300/95'
-          }`}
-        >
-          <Zap
-            className={`w-4 h-4 shrink-0 ${
-              targetActionAlert.tone === 'RED'
-                ? 'text-rose-300'
-                : targetActionAlert.tone === 'PURPLE'
-                  ? 'text-purple-300'
-                  : targetActionAlert.tone === 'BLUE'
-                    ? 'text-sky-300'
-                    : 'text-amber-300'
-            }`}
-          />
-          <span className="font-display font-bold text-[11.5px] sm:text-[13px] leading-snug text-white">
-            {targetActionAlert.text}
-          </span>
-        </div>
-      )}
+      {/* Centered Slay-the-Spire-style Card Showcase Frame (1s) for Draw/Discard & Played Cards/Skills */}
+      {(() => {
+        const hasBoth = Boolean(cardTileAlert && targetActionAlert);
+        const cardSlot = hasBoth ? 'RIGHT' : 'CENTER';
+        const actionSlot = hasBoth ? 'LEFT' : 'CENTER';
+
+        return (
+          <>
+            {cardTileAlert && (() => {
+              const isAdd = cardTileAlert.kind === 'ADD';
+              const isDrop = cardTileAlert.kind === 'DROP';
+              const isImmune = cardTileAlert.kind === 'IMMUNE';
+              const drawnEntry =
+                isAdd && cardTileAlert.cardName
+                  ? CARD_LIBRARY_ENTRIES.find(
+                      (c) => c.name.toLowerCase() === cardTileAlert.cardName?.toLowerCase()
+                    )
+                  : undefined;
+
+              const tone: ShowcaseTone = isAdd
+                ? drawnEntry
+                  ? drawnEntry.type === 'RED'
+                    ? 'RED'
+                    : 'BLUE'
+                  : cardTileAlert.cardType === 'RED'
+                    ? 'RED'
+                    : cardTileAlert.cardType === 'BLUE'
+                      ? 'BLUE'
+                      : 'GREEN'
+                : isDrop
+                  ? 'RED'
+                  : isImmune
+                    ? 'BLUE'
+                    : 'SLATE';
+
+              const title = isAdd
+                ? cardTileAlert.cardName ?? '+1 THẺ'
+                : isImmune
+                  ? 'MIỄN NHIỄM'
+                  : isDrop
+                    ? '-1 THẺ'
+                    : 'HẾT THẺ';
+
+              const badgeText = isAdd
+                ? '+1'
+                : isDrop
+                  ? '-1'
+                  : isImmune
+                    ? '🛡'
+                    : '0';
+
+              const typeLabel = isAdd
+                ? drawnEntry
+                  ? drawnEntry.type === 'RED'
+                    ? 'THẺ ĐỎ'
+                    : 'THẺ XANH'
+                  : 'RÚT THẺ'
+                : isImmune
+                  ? 'BẢO VỆ'
+                  : isDrop
+                    ? 'MẤT THẺ'
+                    : 'TRỐNG';
+
+              const description = isAdd
+                ? drawnEntry
+                  ? `${cardTileAlert.playerName}: ${drawnEntry.description}`
+                  : `${cardTileAlert.playerName} nhận +1 thẻ`
+                : isImmune
+                  ? `${cardTileAlert.playerName} miễn nhiễm ô -1 thẻ`
+                  : isDrop
+                    ? `${cardTileAlert.playerName} bỏ 1 thẻ`
+                    : `${cardTileAlert.playerName} không còn thẻ`;
+
+              return (
+                <CardShowcasePopup
+                  id={cardTileAlert.id}
+                  tone={tone}
+                  title={title}
+                  typeLabel={typeLabel}
+                  badgeText={badgeText}
+                  description={description}
+                  artKey={drawnEntry?.artKey}
+                  category={drawnEntry?.category}
+                  value={drawnEntry?.value}
+                  fallbackIcon={cardTileAlert.kind}
+                  slot={cardSlot}
+                />
+              );
+            })()}
+
+            {targetActionAlert && (
+              <CardShowcasePopup
+                id={targetActionAlert.id}
+                tone={targetActionAlert.tone}
+                title={targetActionAlert.title ?? 'HÀNH ĐỘNG'}
+                typeLabel={targetActionAlert.typeLabel ?? 'THẺ BÀI'}
+                badgeText={targetActionAlert.badgeText ?? '!'}
+                description={targetActionAlert.text}
+                artKey={targetActionAlert.artKey}
+                category={targetActionAlert.category}
+                value={targetActionAlert.value}
+                zodiacSymbol={targetActionAlert.zodiacSymbol}
+                zodiacColor={targetActionAlert.zodiacColor}
+                fallbackIcon={targetActionAlert.tone === 'PURPLE' ? 'SKILL' : 'ZAP'}
+                slot={actionSlot}
+              />
+            )}
+          </>
+        );
+      })()}
 
       {/* Hover Tooltip */}
       {hoveredNode && !activeDragTargets && (
@@ -1568,13 +1623,19 @@ export function BoardCanvas({
               hoveredNode.description
             )}
           </div>
-          {hoveredOption && (
-            <div className="text-[9.5px] sm:text-[10px] text-emerald-300 font-bold mt-1 tabular-nums">
-              {hoveredOption.isDeadEnd
-                ? `Ngõ cụt: ${hoveredOption.steps} bước → dừng tại ${BOARD_NODE_MAP[hoveredOption.destinationNodeId]?.label ?? ''}`
-                : `Đường đi: ${hoveredOption.steps} bước → ${BOARD_NODE_MAP[hoveredOption.destinationNodeId]?.label ?? ''}`}
-            </div>
-          )}
+          {hoveredOption && (() => {
+            const destLabel = BOARD_NODE_MAP[hoveredOption.destinationNodeId]?.label ?? '';
+            const remAfter = Math.max(0, game.remainingSteps - hoveredOption.steps);
+            return (
+              <div className="text-[9.5px] sm:text-[10px] text-emerald-300 font-bold mt-1 tabular-nums">
+                {hoveredOption.isDeadEnd
+                  ? `Ngõ cụt: ${hoveredOption.steps} bước → dừng tại ${destLabel}`
+                  : remAfter > 0
+                    ? `Đi ${hoveredOption.steps} bước → ${destLabel} (còn ${remAfter} bước)`
+                    : `Đi ${hoveredOption.steps} bước → ${destLabel}`}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -1607,7 +1668,7 @@ export function BoardCanvas({
       {/* Compact Non-blocking Move Prompt Pill in bottom grassy border */}
       {!activeMapSelection && exactMoveOptions.length > 0 && game.settings.showMoveHints && !cardSession && (
         <div className="pointer-events-none absolute bottom-1.5 sm:bottom-2 left-1/2 -translate-x-1/2 z-20 max-w-[92%] truncate px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-[#141831]/72 backdrop-blur-md border-2 border-amber-300 text-amber-200 font-display font-extrabold text-[10.5px] sm:text-xs shadow-lg whitespace-nowrap">
-          Chọn ô đích ({exactMoveOptions.length} lựa chọn · {game.remainingSteps} bước)
+          Chọn ô đi (1–{game.remainingSteps} bước · còn {game.remainingSteps})
         </div>
       )}
 

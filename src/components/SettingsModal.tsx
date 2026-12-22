@@ -1,5 +1,6 @@
-import { Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { Flame, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { GameSettings } from '../types/game';
+import { soundFX } from '../utils/audio';
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -16,6 +17,8 @@ export function SettingsModal({
   onDeleteSave,
   onClose,
 }: SettingsModalProps) {
+  const cometVolume = settings.cometVolume ?? 50;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090c1c]/32 backdrop-blur-md">
       <div className="w-full max-w-md bg-[#212649]/72 backdrop-blur-xl text-white rounded-3xl border-[3px] border-[#12152c]/80 comic-shadow overflow-hidden animate-pop-in">
@@ -50,6 +53,49 @@ export function SettingsModal({
               className="w-5 h-5 accent-amber-400 cursor-pointer"
             />
           </label>
+
+          <div className="py-2 border-t border-white/10 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-bold text-sm">Âm lượng thiên thạch</div>
+                  <div className="text-xs text-indigo-200/80">Chỉnh độ lớn tiếng Sao Chổi rơi</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-mono-num font-extrabold text-sm text-amber-300 w-10 text-right tabular-nums">
+                  {cometVolume}%
+                </span>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled || cometVolume <= 0}
+                  onClick={() => {
+                    soundFX.setCometVolume(cometVolume / 100);
+                    soundFX.playCometStrike();
+                  }}
+                  className="px-2 py-1 rounded-lg bg-orange-500/25 hover:bg-orange-500/40 disabled:opacity-40 disabled:cursor-not-allowed border border-orange-300/45 text-[11px] font-bold text-orange-100 cursor-pointer"
+                >
+                  Thử
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={cometVolume}
+              disabled={!settings.soundEnabled}
+              onChange={(e) => {
+                const nextVol = Number(e.target.value);
+                soundFX.setCometVolume(nextVol / 100);
+                onChange({ ...settings, cometVolume: nextVol });
+              }}
+              aria-label="Âm lượng thiên thạch"
+              className="w-full accent-orange-400 disabled:opacity-40 cursor-pointer"
+            />
+          </div>
 
           <label className="flex items-center justify-between gap-4 py-2 border-t border-white/10 cursor-pointer">
             <div>
