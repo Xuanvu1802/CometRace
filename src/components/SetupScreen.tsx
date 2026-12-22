@@ -1,4 +1,4 @@
-import { ArrowLeft, BookMarked, Bot, Clock, Package, Play, Shuffle, SlidersHorizontal, User, Users } from 'lucide-react';
+import { ArrowLeft, BookMarked, Bot, ChevronDown, Clock, Package, Play, Shuffle, SlidersHorizontal, User, Users } from 'lucide-react';
 import { useState } from 'react';
 import { BOT_DEFAULT_NAMES, BOT_DIFFICULTY_META } from '../game/BotAI';
 import { PAWN_COLORS, ZODIAC_MAP, ZODIACS } from '../data/zodiacs';
@@ -53,6 +53,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
     isCustomCratesActive ? String(currentTotalCrates) : ''
   );
   const [customCratesError, setCustomCratesError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
   const handleSelectPresetCrates = (count: number) => {
     setCustomCratesError(null);
@@ -236,52 +237,71 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
     new Set(drafts.map((d) => d.zodiacId)).size !== drafts.length;
 
   return (
-    <div className="min-h-screen cosmic-table-bg text-white flex flex-col">
+    <div className="relative min-h-screen cosmic-table-bg text-white flex flex-col overflow-x-hidden">
+      {/* Ambient blurred Start Menu artwork backdrop for seamless theme continuity */}
+      <div className="fixed inset-0 pointer-events-none select-none overflow-hidden">
+        <img
+          src="/assets/aistudio/Cosmic_Chibi_Comet_Race_c6a1c2ec.png"
+          alt=""
+          aria-hidden="true"
+          className="w-full h-full object-cover object-center blur-2xl scale-110 opacity-35"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(160deg, rgba(16,29,92,0.78) 0%, rgba(28,24,96,0.78) 52%, rgba(9,14,42,0.92) 100%)',
+          }}
+        />
+      </div>
+
       {/* Header */}
-      <header className="max-w-7xl w-full mx-auto px-6 py-4 flex items-center justify-between gap-4 border-b border-white/10">
-        <button
-          onClick={onBack}
-          className="comic-btn flex items-center gap-2 px-4 py-2 rounded-xl bg-[#252b54] hover:bg-[#31386c] text-sm font-semibold border border-white/15 cursor-pointer whitespace-nowrap"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Quay lại
-        </button>
-
-        <h1 className="font-display text-2xl md:text-3xl font-extrabold text-amber-300 tracking-wide text-center">
-          Thiết Lập Trận Đấu
-        </h1>
-
-        <div className="flex items-center gap-2 shrink-0">
+      <header className="relative z-10 cosmic-glass-header w-full">
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 sm:gap-4">
           <button
-            onClick={onOpenLibrary}
-            className="comic-btn flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 text-sm font-semibold border border-amber-400/40 cursor-pointer whitespace-nowrap"
+            onClick={onBack}
+            className="comic-btn comic-shadow-sm flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-[#1e2d70]/85 hover:bg-[#2a3e94] text-sm font-bold text-white border border-sky-200/25 cursor-pointer whitespace-nowrap"
           >
-            <BookMarked className="w-4 h-4" />
-            Thư viện
+            <ArrowLeft className="w-4 h-4 text-sky-300" />
+            Quay lại
           </button>
-          <button
-            onClick={handleRandomizeAll}
-            className="comic-btn flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-sm font-semibold border border-sky-400/40 cursor-pointer whitespace-nowrap"
-          >
-            <Shuffle className="w-4 h-4" />
-            Ngẫu nhiên tất cả
-          </button>
+
+          <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-extrabold text-amber-300 tracking-wide text-center drop-shadow-[0_2px_10px_rgba(251,191,36,0.3)]">
+            Thiết Lập Trận Đấu
+          </h1>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={onOpenLibrary}
+              className="comic-btn comic-shadow-sm flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-[#1e2d70]/85 hover:bg-[#2a3e94] text-amber-200 text-sm font-bold border border-amber-300/35 cursor-pointer whitespace-nowrap"
+            >
+              <BookMarked className="w-4 h-4 text-amber-300" />
+              <span className="hidden sm:inline">Thư viện</span>
+            </button>
+            <button
+              onClick={handleRandomizeAll}
+              className="comic-btn comic-shadow-sm flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-sky-400/20 hover:bg-sky-400/30 text-sky-100 text-sm font-bold border border-sky-300/40 cursor-pointer whitespace-nowrap"
+            >
+              <Shuffle className="w-4 h-4 text-sky-300" />
+              <span className="hidden sm:inline">Ngẫu nhiên tất cả</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Match Mode, Bot Setup & Player Slots */}
         <section className="lg:col-span-5 flex flex-col gap-4">
           {/* Chế độ chơi + Số lượng */}
-          <div className="rounded-2xl bg-[#212649] border-2 border-[#12152c] comic-shadow p-4 space-y-3.5">
+          <div className="rounded-3xl cosmic-glass p-4 space-y-3.5">
             {/* Switch chế độ: Đấu với Bot vs Chung máy */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => handleModeChange('BOT')}
-                className={`comic-btn flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 cursor-pointer ${
+                className={`comic-btn comic-shadow-sm flex items-center justify-center gap-1.5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold border-2 cursor-pointer ${
                   matchMode === 'BOT'
                     ? 'bg-sky-400 text-slate-950 border-[#12152c]'
-                    : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                    : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
                 }`}
               >
                 <Bot className="w-4 h-4" />
@@ -289,10 +309,10 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
               </button>
               <button
                 onClick={() => handleModeChange('PASS_PLAY')}
-                className={`comic-btn flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 cursor-pointer ${
+                className={`comic-btn comic-shadow-sm flex items-center justify-center gap-1.5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold border-2 cursor-pointer ${
                   matchMode === 'PASS_PLAY'
                     ? 'bg-amber-400 text-slate-950 border-[#12152c]'
-                    : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                    : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
                 }`}
               >
                 <Users className="w-4 h-4" />
@@ -320,7 +340,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                         className={`comic-btn py-2 rounded-xl font-display font-extrabold text-base border-2 cursor-pointer tabular-nums ${
                           botCount === b
                             ? 'bg-amber-400 text-slate-950 border-[#12152c]'
-                            : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                            : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
                         }`}
                       >
                         {b}
@@ -342,7 +362,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                           className={`comic-btn py-2 px-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
                             selected
                               ? 'bg-amber-400 text-slate-950 border-[#12152c]'
-                              : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                              : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
                           }`}
                           title={meta.description}
                         >
@@ -375,7 +395,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                       className={`comic-btn py-2 rounded-xl font-display font-extrabold text-base border-2 cursor-pointer tabular-nums ${
                         playerCount === n
                           ? 'bg-amber-400 text-slate-950 border-[#12152c]'
-                          : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+                          : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
                       }`}
                     >
                       {n}
@@ -398,100 +418,129 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
             </label>
 
             {/* Cài đặt nâng cao */}
-            <div className="pt-3 border-t border-white/10 space-y-3">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                Cài đặt nâng cao
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[11.5px] font-bold text-indigo-100 flex items-center gap-1.5">
-                    <Package className="w-3.5 h-3.5 text-orange-300" />
-                    Tổng số lượng thùng
-                  </span>
-                  <span className="text-[11px] font-mono-num font-bold text-orange-200">
-                    {currentTotalCrates} thùng
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {TOTAL_CRATE_OPTIONS.map((count) => {
-                    const selected = currentTotalCrates === count && !customCratesError;
-                    return (
-                      <button
-                        key={count}
-                        type="button"
-                        onClick={() => handleSelectPresetCrates(count)}
-                        className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
-                          selected
-                            ? 'bg-orange-400 text-slate-950 border-[#12152c]'
-                            : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
-                        }`}
-                      >
-                        {count}
-                      </button>
-                    );
-                  })}
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={customCratesText}
-                    onChange={(e) => handleCustomCratesChange(e.target.value)}
-                    placeholder="19–65"
-                    aria-label="Nhập tổng số lượng thùng tùy chỉnh từ 19 đến 65"
-                    className={`w-full px-2 py-1.5 rounded-xl text-center font-display font-extrabold text-sm border-2 tabular-nums focus:outline-none transition-colors ${
-                      customCratesError
-                        ? 'bg-rose-950/60 text-rose-100 border-rose-400 placeholder:text-rose-300/70'
-                        : isCustomCratesActive && customCratesText
-                          ? 'bg-orange-400 text-slate-950 border-[#12152c] placeholder:text-slate-800/60'
-                          : 'bg-[#1b2040] text-orange-100 border-[#12152c] placeholder:text-indigo-300/50 focus:border-orange-400'
+            <div className="pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((prev) => !prev)}
+                aria-expanded={showAdvanced}
+                className="w-full flex items-center justify-between gap-2 text-xs font-extrabold text-amber-300 hover:text-amber-200 transition-colors cursor-pointer select-none"
+              >
+                <span className="flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  Cài đặt nâng cao
+                </span>
+                <span className="flex items-center gap-2">
+                  {!showAdvanced && (
+                    <span
+                      className={`text-[11px] font-mono-num font-bold ${
+                        customCratesError ? 'text-rose-300' : 'text-indigo-200/80'
+                      }`}
+                    >
+                      {customCratesError
+                        ? 'Lỗi số thùng'
+                        : `${currentTotalCrates} thùng · ${settings.turnDurationSeconds ?? 60}s`}
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      showAdvanced ? 'rotate-180' : ''
                     }`}
                   />
-                </div>
-                {customCratesError ? (
-                  <p className="text-[10.5px] text-rose-300 font-semibold mt-1 leading-snug">
-                    {customCratesError}
-                  </p>
-                ) : (
-                  <p className="text-[10.5px] text-indigo-200/70 mt-1 leading-snug">
-                    Chọn nhanh 20, 32 hoặc nhập số từ 19 đến 65.
-                  </p>
-                )}
-              </div>
+                </span>
+              </button>
 
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[11.5px] font-bold text-indigo-100 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-sky-300" />
-                    Thời gian mỗi lượt
-                  </span>
-                  <span className="text-[11px] font-mono-num font-bold text-sky-200">
-                    {settings.turnDurationSeconds ?? 60} giây
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {TURN_DURATION_OPTIONS.map((sec) => {
-                    const selected = (settings.turnDurationSeconds ?? 60) === sec;
-                    return (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => onUpdateSettings({ ...settings, turnDurationSeconds: sec })}
-                        className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
-                          selected
-                            ? 'bg-sky-400 text-slate-950 border-[#12152c]'
-                            : 'bg-[#2a315a] text-indigo-100 border-[#12152c] hover:bg-[#363f72]'
+              {showAdvanced && (
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-[11.5px] font-bold text-indigo-100 flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5 text-orange-300" />
+                        Tổng số lượng thùng
+                      </span>
+                      <span className="text-[11px] font-mono-num font-bold text-orange-200">
+                        {currentTotalCrates} thùng
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {TOTAL_CRATE_OPTIONS.map((count) => {
+                        const selected = currentTotalCrates === count && !customCratesError;
+                        return (
+                          <button
+                            key={count}
+                            type="button"
+                            onClick={() => handleSelectPresetCrates(count)}
+                            className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
+                              selected
+                                ? 'bg-orange-400 text-slate-950 border-[#12152c]'
+                                : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
+                            }`}
+                          >
+                            {count}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={customCratesText}
+                        onChange={(e) => handleCustomCratesChange(e.target.value)}
+                        placeholder="19–65"
+                        aria-label="Nhập tổng số lượng thùng tùy chỉnh từ 19 đến 65"
+                        className={`w-full px-2 py-1.5 rounded-xl text-center font-display font-extrabold text-sm border-2 tabular-nums focus:outline-none transition-colors ${
+                          customCratesError
+                            ? 'bg-rose-950/60 text-rose-100 border-rose-400 placeholder:text-rose-300/70'
+                            : isCustomCratesActive && customCratesText
+                              ? 'bg-orange-400 text-slate-950 border-[#12152c] placeholder:text-slate-800/60'
+                              : 'bg-[#0e1746]/78 text-orange-100 border-sky-200/20 placeholder:text-indigo-200/50 focus:border-orange-300'
                         }`}
-                      >
-                        {sec}s
-                      </button>
-                    );
-                  })}
+                      />
+                    </div>
+                    {customCratesError ? (
+                      <p className="text-[10.5px] text-rose-300 font-semibold mt-1 leading-snug">
+                        {customCratesError}
+                      </p>
+                    ) : (
+                      <p className="text-[10.5px] text-indigo-200/70 mt-1 leading-snug">
+                        Chọn nhanh 20, 32 hoặc nhập số từ 19 đến 65.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-[11.5px] font-bold text-indigo-100 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-sky-300" />
+                        Thời gian mỗi lượt
+                      </span>
+                      <span className="text-[11px] font-mono-num font-bold text-sky-200">
+                        {settings.turnDurationSeconds ?? 60} giây
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {TURN_DURATION_OPTIONS.map((sec) => {
+                        const selected = (settings.turnDurationSeconds ?? 60) === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => onUpdateSettings({ ...settings, turnDurationSeconds: sec })}
+                            className={`comic-btn py-1.5 rounded-xl font-display font-extrabold text-sm border-2 cursor-pointer tabular-nums ${
+                              selected
+                                ? 'bg-sky-400 text-slate-950 border-[#12152c]'
+                                : 'bg-[#1c2b6d]/80 text-indigo-100 border-sky-200/20 hover:bg-[#273c91]/90'
+                            }`}
+                          >
+                            {sec}s
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10.5px] text-sky-200/75 mt-1 leading-snug">
+                      Tự động cộng thêm +5s khi di chuyển · +10s khi dùng thẻ hoặc kỹ năng.
+                    </p>
+                  </div>
                 </div>
-                <p className="text-[10.5px] text-sky-200/75 mt-1 leading-snug">
-                  Tự động cộng thêm +5s khi di chuyển · +10s khi dùng thẻ hoặc kỹ năng.
-                </p>
-              </div>
+              )}
             </div>
           </div>
 
@@ -505,10 +554,10 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                 <div
                   key={p.id}
                   onClick={() => setActiveSlot(idx)}
-                  className={`flex items-center gap-2.5 p-2.5 rounded-2xl border-2 cursor-pointer transition-all ${
+                  className={`flex items-center gap-2.5 p-2.5 rounded-2xl border-2 backdrop-blur-md cursor-pointer transition-all ${
                     isSelected
-                      ? 'bg-[#2e3668] border-amber-400 comic-shadow-sm'
-                      : 'bg-[#212649] border-[#12152c] hover:bg-[#282f59]'
+                      ? 'bg-[#22347c]/85 border-amber-300 shadow-[0_0_0_1px_rgba(252,211,77,0.35),0_10px_24px_rgba(245,158,11,0.22)]'
+                      : 'bg-[#0e1640]/66 border-sky-200/18 hover:bg-[#1a2868]/78'
                   }`}
                 >
                   <ZodiacAvatar zodiacId={p.zodiacId} size="md" ringColor={p.pawnColor} />
@@ -610,7 +659,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
 
         {/* Right: Zodiac & Pawn Color Picker */}
         <section className="lg:col-span-7 flex flex-col gap-5">
-          <div className="rounded-2xl bg-[#212649] border-2 border-[#12152c] comic-shadow p-5 flex-1 flex flex-col">
+          <div className="rounded-3xl cosmic-glass p-5 flex-1 flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
               <div className="flex items-center gap-3">
                 <ZodiacAvatar
@@ -679,7 +728,7 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
                         genderFilter === tab.key
                           ? 'bg-amber-400 text-slate-950 border-[#12152c]'
-                          : 'bg-[#191d3b] text-indigo-200 border-white/10 hover:bg-[#282f59]'
+                          : 'bg-[#0e1746]/72 text-sky-100/90 border-sky-200/20 hover:bg-[#1c2b6d]/85'
                       }`}
                     >
                       {tab.label}
@@ -701,12 +750,12 @@ export function SetupScreen({ settings, onUpdateSettings, onBack, onOpenLibrary,
                           pawnColor: z.color,
                         })
                       }
-                      className={`p-3 rounded-xl border-2 text-left flex flex-col gap-1.5 transition-all ${
+                      className={`p-3 rounded-2xl border-2 text-left flex flex-col gap-1.5 transition-all ${
                         isCurrent
-                          ? 'bg-[#313a72] border-amber-400 comic-shadow-sm cursor-pointer'
+                          ? 'bg-[#253887]/88 border-amber-300 shadow-[0_0_0_1px_rgba(252,211,77,0.35),0_8px_20px_rgba(245,158,11,0.22)] cursor-pointer'
                           : isTaken
-                            ? 'bg-[#1a1e3b] border-[#12152c] opacity-40 cursor-not-allowed'
-                            : 'bg-[#282f59] border-[#12152c] hover:bg-[#323b6e] cursor-pointer'
+                            ? 'bg-[#0b1236]/55 border-sky-200/10 opacity-40 cursor-not-allowed'
+                            : 'bg-[#182561]/72 border-sky-200/18 hover:bg-[#233582]/84 hover:border-sky-200/35 cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center gap-2">

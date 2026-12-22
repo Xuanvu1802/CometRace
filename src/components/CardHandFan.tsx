@@ -174,15 +174,15 @@ export function CardHandFan({
       <section
         className={
           isOverlayDrawer
-            ? 'fixed inset-x-0 bottom-0 z-40 bg-[#0f1328]/72 backdrop-blur-xl border-t-2 border-amber-300/70 shadow-2xl h-[124px] px-2.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center overflow-visible animate-pop-in'
-            : 'relative w-full shrink-0 bg-[#0f1328] border-t border-amber-400/25 sm:border-t-2 sm:h-[140px] xl:h-[154px] px-1.5 sm:px-5 pt-1 sm:pt-0 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:pb-0 flex items-center z-30 overflow-visible'
+            ? 'fixed inset-x-0 bottom-0 z-40 bg-[#0d1644]/82 backdrop-blur-xl border-t-2 border-amber-300/75 shadow-[0_-12px_32px_rgba(5,10,38,0.55)] h-[124px] px-2.5 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center overflow-visible animate-pop-in'
+            : 'relative w-full shrink-0 bg-[#0d1644]/76 backdrop-blur-xl border-t-2 border-sky-200/22 shadow-[0_-10px_28px_rgba(5,10,38,0.45)] sm:h-[140px] xl:h-[154px] px-1.5 sm:px-5 pt-1 sm:pt-0 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:pb-0 flex items-center z-30 overflow-visible'
         }
       >
         {isOverlayDrawer && onCloseDrawer && (
           <button
             type="button"
             onClick={onCloseDrawer}
-            className="absolute -top-8 right-2 flex items-center gap-1 px-2.5 py-1 rounded-t-xl bg-[#0f1328]/72 backdrop-blur-xl border-t-2 border-x-2 border-amber-300/70 text-amber-200 text-[10.5px] font-extrabold cursor-pointer"
+            className="absolute -top-8 right-2 flex items-center gap-1 px-2.5 py-1 rounded-t-xl bg-[#0d1644]/84 backdrop-blur-xl border-t-2 border-x-2 border-amber-300/75 text-amber-200 text-[10.5px] font-extrabold cursor-pointer"
             aria-label="Đóng khay bài"
           >
             <X className="w-3.5 h-3.5" />
@@ -605,7 +605,7 @@ export function CardHandFan({
           {/* DESKTOP RIGHT DOCK: Compact Deck Pile (hidden inside mobile overlay drawer; hide-hand button removed) */}
           {!isOverlayDrawer && (
             <div className="hidden sm:flex flex-col items-end justify-center gap-1.5 shrink-0 w-[108px] md:w-[124px]">
-              <div className="w-full rounded-xl bg-[#131730] border border-white/10 px-2 py-1.5 text-right leading-tight">
+              <div className="w-full rounded-xl cosmic-subsurface px-2.5 py-1.5 text-right leading-tight">
                 <div className="flex items-center justify-end gap-1 text-[9.5px] text-indigo-300">
                   <Layers className="w-3 h-3 text-sky-300" />
                   Bộ rút / bỏ

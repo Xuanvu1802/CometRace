@@ -147,12 +147,12 @@ export function RightSidebar({
     !isBlocked;
 
   return (
-    <aside className="h-full min-h-0 w-full bg-[#151933]/78 backdrop-blur-md border-l-2 border-[#0d1022]/80 flex flex-col overflow-hidden">
+    <aside className="h-full min-h-0 w-full bg-[#0d1644]/76 backdrop-blur-xl border-l-2 border-sky-200/20 shadow-[-10px_0_30px_rgba(5,10,38,0.45)] flex flex-col overflow-hidden">
       {/* A. THÔNG TIN TRẬN ĐẤU */}
-      <div className="shrink-0 px-3 xl:px-4 py-2.5 xl:py-3 border-b border-white/10 bg-[#1b2042]/70">
+      <div className="shrink-0 px-3 xl:px-4 py-2.5 xl:py-3 border-b border-sky-200/16 bg-[#162568]/58">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 xl:w-8 xl:h-8 rounded-lg bg-gradient-to-br from-amber-300 to-orange-500 border-2 border-[#0d1022] flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 xl:w-8 xl:h-8 rounded-lg bg-gradient-to-br from-amber-300 to-orange-500 border-2 border-[#12152c] shadow-[0_3px_10px_rgba(251,191,36,0.35)] flex items-center justify-center shrink-0">
               <Flame className="w-4 h-4 text-slate-950" />
             </div>
             <div className="min-w-0">
@@ -207,7 +207,7 @@ export function RightSidebar({
 
         {/* Stat Strip: Shops, Crates, Comet */}
         <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
-          <div className="rounded-lg bg-[#121630] px-1.5 py-1 border border-white/5">
+          <div className="rounded-xl cosmic-subsurface px-1.5 py-1">
             <div className="flex items-center justify-center gap-1 text-[9px] xl:text-[10px] text-emerald-300 font-semibold">
               <Store className="w-3 h-3" />
               Shop sống
@@ -217,7 +217,7 @@ export function RightSidebar({
             </div>
           </div>
 
-          <div className="rounded-lg bg-[#121630] px-1.5 py-1 border border-white/5">
+          <div className="rounded-xl cosmic-subsurface px-1.5 py-1">
             <div className="flex items-center justify-center gap-1 text-[9px] xl:text-[10px] text-amber-300 font-semibold">
               <Package className="w-3 h-3" />
               Thùng còn
@@ -228,7 +228,7 @@ export function RightSidebar({
           </div>
 
           <div
-            className="rounded-lg bg-[#27172b] px-1.5 py-1 border border-rose-500/35"
+            className="rounded-xl bg-[#311548]/65 px-1.5 py-1 border border-pink-400/35"
             title={`Người giữ bài Sao Chổi: ${cometHolder.name}`}
           >
             <div className="flex items-center justify-center gap-1 text-[9px] xl:text-[10px] text-orange-300 font-semibold">
@@ -367,18 +367,18 @@ export function RightSidebar({
                 }}
                 className={`rounded-xl px-2 py-1.5 border-2 transition-all min-w-0 ${
                   p.eliminatedInTiebreaker
-                    ? 'bg-[#12152c] border-[#0d1022] opacity-40'
+                    ? 'bg-[#0b1236]/55 border-sky-200/10 opacity-40'
                     : isSessionSelected
                       ? 'bg-emerald-400 text-slate-950 border-white ring-2 ring-emerald-200 cursor-pointer scale-[1.03]'
                       : isTargetable
                         ? isHoverTarget
                           ? 'bg-amber-300 text-slate-950 border-white scale-[1.03] drop-zone-active cursor-pointer'
-                          : 'bg-[#2e3870] border-sky-300 drop-zone-active cursor-pointer hover:bg-[#3a478f]'
+                          : 'bg-[#253a8a]/85 border-sky-300 drop-zone-active cursor-pointer hover:bg-[#314cb0]'
                         : isSessionDimmed
-                          ? 'bg-[#161a36] border-[#0d1022] opacity-45 cursor-not-allowed'
+                          ? 'bg-[#0e1745]/55 border-sky-200/10 opacity-45 cursor-not-allowed'
                           : isTurn
-                            ? 'bg-[#2b3469] border-amber-400'
-                            : 'bg-[#1c2142] border-[#0d1022]'
+                            ? 'bg-[#22347d]/82 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.22)]'
+                            : 'bg-[#15225c]/68 border-sky-200/16'
                 }`}
                 title={`${p.name} (${z.name}) · Kỹ năng: ${z.skillName}`}
               >
@@ -503,7 +503,7 @@ export function RightSidebar({
       {/* C. KHU VỰC XÚC XẮC, HÀNH ĐỘNG & NHẬT KÝ SỰ KIỆN */}
       <div className="flex-1 min-h-0 px-3 xl:px-4 py-2 flex flex-col gap-2 overflow-hidden">
         {/* Dice Row */}
-        <div className="shrink-0 flex items-center gap-2.5 p-2 rounded-xl bg-[#10142a] border border-white/10">
+        <div className="shrink-0 flex items-center gap-2.5 p-2 rounded-2xl cosmic-subsurface">
           <DiceDisplay value={game.diceValue} rolling={game.isDiceRolling} />
           <div className="flex-1 min-w-0 leading-tight">
             <div className="text-[10px] font-bold text-amber-300 truncate">
@@ -612,8 +612,8 @@ export function RightSidebar({
                       : entry.tone === 'SKILL'
                         ? 'bg-purple-500/15 border-purple-400/30 text-purple-100'
                         : entry.tone === 'WIN'
-                          ? 'bg-amber-400/20 border-amber-300/50 text-amber-100 font-semibold'
-                          : 'bg-[#10142a] border-white/5 text-indigo-100/90'
+                      ? 'bg-amber-400/20 border-amber-300/50 text-amber-100 font-semibold'
+                      : 'bg-[#0a1338]/60 border-sky-200/12 text-indigo-100/95'
                 }`}
               >
                 <span className="text-[9.5px] text-indigo-300/80 mr-1 tabular-nums">

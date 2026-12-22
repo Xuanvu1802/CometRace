@@ -2074,10 +2074,27 @@ export default function App() {
   const mobileCanSkill = !mobileBlocked && getValidSkillTargets(game).playable;
 
   return (
-    <div className="h-[100dvh] w-screen overflow-hidden cosmic-table-bg text-white flex flex-col">
+    <div className="relative h-[100dvh] w-screen overflow-hidden cosmic-table-bg text-white flex flex-col">
+      {/* Ambient blurred Start Menu artwork backdrop so board screen matches Start Menu palette */}
+      <div className="fixed inset-0 pointer-events-none select-none overflow-hidden">
+        <img
+          src="/assets/aistudio/Cosmic_Chibi_Comet_Race_c6a1c2ec.png"
+          alt=""
+          aria-hidden="true"
+          className="w-full h-full object-cover object-center blur-2xl scale-110 opacity-32"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(160deg, rgba(16,29,92,0.74) 0%, rgba(28,24,96,0.74) 50%, rgba(9,14,42,0.9) 100%)',
+          }}
+        />
+      </div>
+
       {/* MOBILE PORTRAIT ULTRA-SLIM TOP BAR (hidden on short landscape so map gets 100% height) */}
       {!isShortLandscape && (
-        <header className="lg:hidden shrink-0 px-2 pt-[max(0.2rem,env(safe-area-inset-top))] pb-1 bg-[#151933]/96 border-b border-white/10 flex items-center justify-between gap-1 text-[10.5px] z-30">
+        <header className="relative lg:hidden shrink-0 px-2 pt-[max(0.2rem,env(safe-area-inset-top))] pb-1 bg-[#0d1644]/82 backdrop-blur-xl border-b border-sky-200/18 flex items-center justify-between gap-1 text-[10.5px] z-30">
           <div className="flex items-center gap-1 min-w-0 flex-1">
             <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 font-mono-num font-extrabold text-amber-300 shrink-0 text-[10px]">
               V{game.round}
@@ -2188,7 +2205,7 @@ export default function App() {
 
         {/* SHORT LANDSCAPE PHONE: Slim Right Control Rail so map gets 100% of screen height */}
         {isShortLandscape && (
-          <aside className="lg:hidden h-full bg-[#151933]/96 border-l border-white/10 px-1.5 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pr-[max(0.375rem,env(safe-area-inset-right))] flex flex-col justify-between gap-1.5 overflow-y-auto slim-scroll z-30">
+          <aside className="lg:hidden h-full bg-[#0d1644]/82 backdrop-blur-xl border-l border-sky-200/18 px-1.5 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pr-[max(0.375rem,env(safe-area-inset-right))] flex flex-col justify-between gap-1.5 overflow-y-auto slim-scroll z-30">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-1">
                 <div className="flex items-center gap-1">
@@ -2423,10 +2440,10 @@ export default function App() {
           onClick={() => setShowMobilePanel(false)}
         >
           <div
-            className="w-[88vw] max-w-sm h-full bg-[#151933]/75 backdrop-blur-xl shadow-2xl flex flex-col animate-pop-in border-l border-white/15"
+            className="w-[88vw] max-w-sm h-full bg-[#0d1644]/82 backdrop-blur-xl shadow-2xl flex flex-col animate-pop-in border-l border-sky-200/20"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="shrink-0 px-3 py-2 bg-[#1b2042]/70 border-b border-white/10 flex items-center justify-between">
+            <div className="shrink-0 px-3 py-2 bg-[#162568]/68 border-b border-sky-200/16 flex items-center justify-between">
               <span className="font-display font-extrabold text-sm text-amber-300 flex items-center gap-1.5">
                 <Users className="w-4 h-4" />
                 Bảng thông tin trận đấu
@@ -2499,10 +2516,10 @@ export default function App() {
       {showLogs && (
         <div className="fixed inset-0 z-40 flex justify-end bg-[#090c1c]/28 backdrop-blur-md" onClick={() => setShowLogs(false)}>
           <div
-            className="w-full max-w-sm h-full bg-[#1a1f3d]/75 backdrop-blur-xl border-l-[3px] border-[#0d1022]/80 shadow-2xl flex flex-col animate-pop-in"
+            className="w-full max-w-sm h-full bg-[#0d1644]/84 backdrop-blur-xl border-l-2 border-sky-200/20 shadow-2xl flex flex-col animate-pop-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3.5 bg-[#242a52]/70 border-b-2 border-[#0d1022]/70 flex items-center justify-between">
+            <div className="px-4 py-3.5 bg-[#162568]/68 border-b border-sky-200/16 flex items-center justify-between">
               <div className="flex items-center gap-2 font-display font-extrabold text-lg text-amber-300">
                 <ScrollText className="w-5 h-5" />
                 Nhật ký trận đấu
@@ -2528,7 +2545,7 @@ export default function App() {
                           ? 'bg-purple-500/15 border-purple-400/30 text-purple-100'
                           : entry.tone === 'WIN'
                             ? 'bg-amber-400/20 border-amber-300/50 text-amber-100 font-semibold'
-                            : 'bg-[#121630] border-white/5 text-indigo-100/90'
+                            : 'bg-[#0a1338]/62 border-sky-200/12 text-indigo-100/95'
                   }`}
                 >
                   <span className="text-[10px] text-indigo-300/80 mr-1.5 tabular-nums">
